@@ -65,6 +65,8 @@ try {
 
         return reply({
           ok: true,
+          serverNow: Date.now(),
+          round: getRound(currentGame.id),
           lobby: {
             gameId: currentGame.id,
             createdBy: currentGame.createdBy.toString(),
