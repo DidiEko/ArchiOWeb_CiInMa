@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import authenticate from '../middlewares/authenticate.js';
 import Game from '../models/Game.js';
 import MiniGame from '../models/MiniGame.js';
+import { startRound } from '../game/rounds.js';
 
 const router = Router();
 
@@ -239,10 +240,29 @@ router.post('/:id/start', authenticate, async (req, res) => {
         );
 
         if (game) {
-            req.app.get('io')?.to(`game:${game.id}`).emit('game:started', {
+            const io = req.app.get('io');
+
+            const firstMiniGame = await MiniGame.findById(game.miniGames[0])
+                .select('slug');
+
+            let round = null;
+
+            if (firstMiniGame?.slug === 'conquete-de-couleurs') {
+                round = startRound(game.id, game.players.map(String));
+            }
+
+            io?.to(`game:${game.id}`).emit('game:started', {
                 gameId: game.id,
                 status: game.status
             });
+
+            if (round) {
+                io?.to(`game:${game.id}`).emit('round:state', {
+                    gameId: game.id,
+                    serverNow: Date.now(),
+                    round
+                });
+            }
             return res.json({
                 id: game.id,
                 createdBy: game.createdBy,
