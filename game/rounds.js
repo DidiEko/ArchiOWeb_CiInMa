@@ -16,3 +16,14 @@ export function startRound(gameId, playerIds) {
 export function getRound(gameId) {
   return rounds.get(gameId) ?? null;
 }
+
+export function finishRound(gameId, now = Date.now()) {
+  const round = getRound(gameId);
+
+  if (!round || round.finishedAt !== undefined || now < round.endsAt) {
+    return null;
+  }
+
+  round.finishedAt = now;
+  return round;
+}

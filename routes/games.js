@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import authenticate from '../middlewares/authenticate.js';
 import Game from '../models/Game.js';
 import MiniGame from '../models/MiniGame.js';
-import { startRound } from '../game/rounds.js';
+import { startRound, finishRound } from '../game/rounds.js';
 
 const router = Router();
 
@@ -262,6 +262,31 @@ router.post('/:id/start', authenticate, async (req, res) => {
                     serverNow: Date.now(),
                     round
                 });
+
+                function endWhenReady() {
+                    const remaining = round.endsAt - Date.now();
+
+                    if (remaining > 0) {
+                        setTimeout(endWhenReady, remaining).unref();
+                        return;
+                    }
+
+                    const endedRound = finishRound(game.id);
+
+                    if (!endedRound) return;
+
+                    // Étape 05 : calculer et enregistrer les scores ici.
+                    io?.to(`game:${game.id}`).emit('round:ended', {
+                        gameId: game.id,
+                        serverNow: Date.now(),
+                        endsAt: endedRound.endsAt
+                    });
+                }
+
+                setTimeout(
+                    endWhenReady,
+                    Math.max(0, round.endsAt - Date.now())
+                ).unref();
             }
             return res.json({
                 id: game.id,

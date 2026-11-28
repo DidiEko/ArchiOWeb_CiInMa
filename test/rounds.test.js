@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { getRound, startRound } from '../game/rounds.js';
+import {
+  finishRound,
+  getRound,
+  startRound
+} from '../game/rounds.js';
 
 test('Une partie retrouve sa manche avec sa grille actuelle', () => {
   const gameId = randomUUID();
@@ -39,4 +43,20 @@ test('Un deuxième démarrage conserve la manche existante', () => {
 
 test('Une partie sans manche renvoie null', () => {
   assert.equal(getRound(randomUUID()), null);
+});
+
+test('Une manche se termine une seule fois après son échéance', () => {
+  const gameId = randomUUID();
+  const round = startRound(gameId, ['alice', 'bob']);
+
+  assert.equal(finishRound(gameId, round.endsAt - 1), null);
+  assert.equal(round.finishedAt, undefined);
+
+  const finished = finishRound(gameId, round.endsAt);
+
+  assert.equal(finished, round);
+  assert.equal(finished.finishedAt, round.endsAt);
+
+  assert.equal(finishRound(gameId, round.endsAt + 1), null);
+  assert.equal(round.finishedAt, round.endsAt);
 });
