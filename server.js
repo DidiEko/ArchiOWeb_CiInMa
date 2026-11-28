@@ -4,6 +4,8 @@ import { Server } from 'socket.io';
 import app from './app.js';
 import { authenticateToken } from './middlewares/authenticate.js';
 import Game from './models/Game.js';
+import { applyTap } from './game/conquest.js';
+import { getRound } from './game/rounds.js';
 
 const port = process.env.PORT ?? 3000;
 
@@ -63,6 +65,8 @@ try {
 
         return reply({
           ok: true,
+          serverNow: Date.now(),
+          round: getRound(currentGame.id),
           lobby: {
             gameId: currentGame.id,
             createdBy: currentGame.createdBy.toString(),
@@ -74,6 +78,53 @@ try {
       } catch {
         return reply({ ok: false, message: 'Impossible de s’abonner au salon.' });
       }
+    });
+    socket.on('round:paint', (gameId, tap, reply) => {
+      if (typeof reply !== 'function') return;
+
+      if (
+        typeof gameId !== 'string' ||
+        !mongoose.isObjectIdOrHexString(gameId)
+      ) {
+        return reply({
+          ok: false,
+          message: 'Identifiant de partie invalide.'
+        });
+      }
+
+      const id = gameId.toLowerCase();
+      const room = `game:${id}`;
+
+      if (!socket.rooms.has(room)) {
+        return reply({
+          ok: false,
+          message: 'Tu dois être abonné à ce salon.'
+        });
+      }
+
+      const round = getRound(id);
+
+      if (!round) {
+        return reply({
+          ok: false,
+          message: 'Aucune manche disponible pour cette partie.'
+        });
+      }
+
+      const result = applyTap(round, socket.data.userId, tap);
+
+      if (!result.ok) {
+        return reply(result);
+      }
+
+      if (result.changedCells.length > 0) {
+        io.to(room).emit('round:cellPainted', {
+          gameId: id,
+          changedCells: result.changedCells
+        });
+      }
+
+      return reply(result);
     });
   });
 
