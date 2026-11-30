@@ -412,6 +412,21 @@ router.post('/:id/results', authenticate, async (req, res) => {
             });
         }
 
+        const miniGame = await MiniGame.findById(expectedMiniGame)
+            .select('slug');
+
+        if (!miniGame) {
+            return res.status(404).json({
+                message: 'Mini-jeu introuvable.'
+            });
+        }
+
+        if (miniGame.slug === 'conquete-de-couleurs') {
+            return res.status(403).json({
+                message: 'Les scores de Conquête de couleurs sont calculés par le serveur.'
+            });
+        }
+
         const submittedPlayers = new Set(
             scores.map(({ playerId }) => playerId.toLowerCase())
         );
