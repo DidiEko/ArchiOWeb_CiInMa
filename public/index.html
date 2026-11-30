@@ -17,9 +17,15 @@
         </header>
 
         <section id="login-panel" class="card">
-            <h1>Connexion</h1>
+            <h1 id="login-title">Connexion</h1>
 
             <form id="login-form">
+                <div id="username-field" hidden>
+                    <label for="username">Pseudo</label>
+                    <input id="username" name="username" type="text" autocomplete="nickname" minlength="3"
+                        maxlength="30">
+                </div>
+
                 <label for="email">Adresse email</label>
                 <input id="email" name="email" type="email" autocomplete="username" required>
 
@@ -29,21 +35,36 @@
 
                 <button id="login-button" type="submit">Se connecter</button>
             </form>
+
+            <button id="switch-auth-button" type="button">Créer un compte</button>
         </section>
 
         <section id="account-panel" class="card" hidden>
             <h1 id="welcome"></h1>
 
-            <h2>Salons en attente</h2>
-            <button id="refresh-button" type="button">Actualiser</button>
+            <div id="lobbies-panel">
+                <button id="create-button" type="button">Créer un salon</button>
 
-            <p id="games-message" role="status"></p>
-            <ul id="games-list"></ul>
+                <h2>Salons en attente</h2>
+                <button id="refresh-button" type="button">Actualiser</button>
 
-            <nav aria-label="Pages des salons">
-                <button id="previous-button" type="button" disabled>Précédent</button>
-                <button id="next-button" type="button" disabled>Suivant</button>
-            </nav>
+                <p id="games-message" role="status"></p>
+                <ul id="games-list"></ul>
+
+                <nav aria-label="Pages des salons">
+                    <button id="previous-button" type="button" disabled>Précédent</button>
+                    <button id="next-button" type="button" disabled>Suivant</button>
+                </nav>
+            </div>
+
+            <div id="lobby-panel" hidden>
+                <h2 id="lobby-title"></h2>
+                <p id="lobby-count"></p>
+                <ul id="players-list"></ul>
+                <p>En attente du lancement par le créateur.</p>
+
+                <button id="back-button" type="button">Retour aux salons</button>
+            </div>
 
             <button id="logout-button" type="button">Se déconnecter</button>
         </section>
