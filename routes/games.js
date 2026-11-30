@@ -4,6 +4,8 @@ import authenticate from '../middlewares/authenticate.js';
 import Game from '../models/Game.js';
 import MiniGame from '../models/MiniGame.js';
 import { startRound, finishRound } from '../game/rounds.js';
+import { computeScores } from '../game/conquest.js';
+import { buildLeaderboard, saveRoundResult } from '../game/results.js';
 
 const router = Router();
 
@@ -275,12 +277,13 @@ router.post('/:id/start', authenticate, async (req, res) => {
 
                     if (!endedRound) return;
 
-                    // Étape 05 : calculer et enregistrer les scores ici.
                     io?.to(`game:${game.id}`).emit('round:ended', {
                         gameId: game.id,
                         serverNow: Date.now(),
                         endsAt: endedRound.endsAt
                     });
+
+                    publishRoundResults(io, game.id, firstMiniGame._id, endedRound);
                 }
 
                 setTimeout(
@@ -423,28 +426,7 @@ router.post('/:id/results', authenticate, async (req, res) => {
             });
         }
 
-        const isLastRound = roundIndex === game.miniGames.length - 1;
-
-        const updatedGame = await Game.findOneAndUpdate(
-            {
-                _id: id,
-                status: 'in_progress',
-                'results.miniGame': { $ne: expectedMiniGame }
-            },
-            {
-                $push: {
-                    results: {
-                        miniGame: expectedMiniGame,
-                        scores: scores.map(({ playerId, points }) => ({
-                            player: playerId,
-                            points
-                        }))
-                    }
-                },
-                $set: { status: isLastRound ? 'finished' : 'in_progress' }
-            },
-            { returnDocument: 'after', runValidators: true }
-        );
+        const updatedGame = await saveRoundResult(id, expectedMiniGame, scores);
 
         if (!updatedGame) {
             return res.status(409).json({
@@ -489,30 +471,7 @@ router.get('/:id/leaderboard', authenticate, async (req, res) => {
             });
         }
 
-        const totals = new Map(
-            game.players.map((playerId) => [playerId.toString(), 0n])
-        );
-
-        for (const round of game.results) {
-            for (const { player, points } of round.scores) {
-                const playerId = player.toString();
-                totals.set(playerId, totals.get(playerId) + BigInt(points));
-            }
-        }
-
-        const sorted = [...totals.entries()].sort(([, a], [, b]) => {
-            if (a === b) return 0;
-            return a > b ? -1 : 1;
-        });
-
-        let rank = 0;
-        const leaderboard = sorted.map(([playerId, totalPoints], index) => {
-            if (index === 0 || totalPoints !== sorted[index - 1][1]) {
-                rank = index + 1;
-            }
-
-            return { rank, playerId, totalPoints: totalPoints.toString() };
-        });
+        const leaderboard = buildLeaderboard(game);
 
         return res.json({ id: game.id, leaderboard });
     } catch {
@@ -521,5 +480,26 @@ router.get('/:id/leaderboard', authenticate, async (req, res) => {
         });
     }
 });
+
+// Fin d'une manche de Conquête de couleurs : calcule les scores à partir
+// de la grille du serveur, les enregistre une seule fois, puis publie
+// le classement aux joueurs de la partie.
+async function publishRoundResults(io, gameId, miniGameId, round) {
+    try {
+        const scores = computeScores(round);
+        const savedGame = await saveRoundResult(gameId, miniGameId, scores);
+
+        if (!savedGame) return;
+
+        io?.to(`game:${gameId}`).emit('round:results', {
+            gameId,
+            status: savedGame.status,
+            scores,
+            leaderboard: buildLeaderboard(savedGame)
+        });
+    } catch (error) {
+        console.error('Impossible d’enregistrer les résultats de la manche.', error);
+    }
+}
 
 export default router;

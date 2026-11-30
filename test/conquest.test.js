@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
     applyTap,
+    computeScores,
     createRound,
     resolveBoardSize,
     ROUND_DURATION_MS
@@ -177,4 +178,25 @@ test('applyTap refuse un appui mal formé', () => {
 
     assert.equal(applyTap(round, ALICE, { x: '4', y: 4 }, NOW).ok, false);
     assert.equal(applyTap(round, ALICE, null, NOW).ok, false);
+});
+// Scores
+
+test('computeScores compte les cases de chaque joueur', () => {
+    const round = createTestRound('small');
+    applyTap(round, ALICE, { x: 1, y: 1 }, NOW + 1000);
+    applyTap(round, BOB, { x: 2, y: 1 }, NOW + 2000);
+
+    assert.deepEqual(computeScores(round), [
+        { playerId: ALICE, points: 3 },
+        { playerId: BOB, points: 5 }
+    ]);
+});
+
+test('computeScores donne 0 point aux joueurs qui n’ont rien peint', () => {
+    const round = createTestRound();
+
+    assert.deepEqual(computeScores(round), [
+        { playerId: ALICE, points: 0 },
+        { playerId: BOB, points: 0 }
+    ]);
 });
