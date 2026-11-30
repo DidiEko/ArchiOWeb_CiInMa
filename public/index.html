@@ -1,53 +1,55 @@
 <!doctype html>
 <html lang="fr">
+
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Couleurs — Connexion</title>
-  <link rel="stylesheet" href="/play/style.css">
-  <script src="/play/main.js" defer></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Couleurs — Connexion</title>
+    <link rel="stylesheet" href="/play/style.css">
+    <script src="/play/main.js" defer></script>
 </head>
+
 <body>
-  <main>
-    <header>
-      <p class="brand">Couleurs</p>
-      <p>Retrouve tes amis pour une partie.</p>
-    </header>
+    <main>
+        <header>
+            <p class="brand">Couleurs</p>
+            <p>Retrouve tes amis pour une partie.</p>
+        </header>
 
-    <section id="login-panel" class="card">
-      <h1>Connexion</h1>
+        <section id="login-panel" class="card">
+            <h1>Connexion</h1>
 
-      <form id="login-form">
-        <label for="email">Adresse email</label>
-        <input
-          id="email"
-          name="email"
-          type="email"
-          autocomplete="username"
-          required
-        >
+            <form id="login-form">
+                <label for="email">Adresse email</label>
+                <input id="email" name="email" type="email" autocomplete="username" required>
 
-        <label for="password">Mot de passe</label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autocomplete="current-password"
-          maxlength="128"
-          required
-        >
+                <label for="password">Mot de passe</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128"
+                    required>
 
-        <button id="login-button" type="submit">Se connecter</button>
-      </form>
-    </section>
+                <button id="login-button" type="submit">Se connecter</button>
+            </form>
+        </section>
 
-    <section id="account-panel" class="card" hidden>
-      <h1 id="welcome"></h1>
-      <p>Tu es connecté.</p>
-      <button id="logout-button" type="button">Se déconnecter</button>
-    </section>
+        <section id="account-panel" class="card" hidden>
+            <h1 id="welcome"></h1>
 
-    <p id="message" role="status" aria-live="polite"></p>
-  </main>
+            <h2>Salons en attente</h2>
+            <button id="refresh-button" type="button">Actualiser</button>
+
+            <p id="games-message" role="status"></p>
+            <ul id="games-list"></ul>
+
+            <nav aria-label="Pages des salons">
+                <button id="previous-button" type="button" disabled>Précédent</button>
+                <button id="next-button" type="button" disabled>Suivant</button>
+            </nav>
+
+            <button id="logout-button" type="button">Se déconnecter</button>
+        </section>
+
+        <p id="message" role="status" aria-live="polite"></p>
+    </main>
 </body>
+
 </html>
