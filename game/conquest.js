@@ -119,6 +119,30 @@ export function applyTap(round, playerId, tap, now = Date.now()) {
     return { ok: true, changedCells };
 }
 
+// Calcule le score de chaque joueur à la fin de la manche :
+// 1 point par case qui porte sa couleur sur la grille du serveur.
+// Renvoie [{ playerId, points }], dans l'ordre d'arrivée des joueurs.
+export function computeScores(round) {
+    const points = {};
+
+    for (const playerId of Object.keys(round.colors)) {
+        points[playerId] = 0;
+    }
+
+    for (const row of round.grid) {
+        for (const cell of row) {
+            if (cell !== null) {
+                points[cell] += 1;
+            }
+        }
+    }
+
+    return Object.keys(round.colors).map((playerId) => ({
+        playerId,
+        points: points[playerId]
+    }));
+}
+
 function isInsideGrid(round, x, y) {
     return (
         Number.isInteger(x) &&
