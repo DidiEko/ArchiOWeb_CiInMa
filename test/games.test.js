@@ -354,3 +354,59 @@ test('POST /games/:id/results enregistre la dernière manche une seule fois', as
         ]
     });
 });
+
+test('POST /games/:id/results refuse les scores manuels de Conquête', async (t) => {
+    let conquest = await MiniGame.findOne({
+        slug: 'conquete-de-couleurs'
+    });
+
+    if (!conquest) {
+        conquest = await MiniGame.create({
+            name: 'Conquête de couleurs',
+            slug: 'conquete-de-couleurs',
+            description: 'Peins le plus de surface possible.'
+        });
+
+        t.after(async () => {
+            await MiniGame.deleteOne({ _id: conquest._id });
+        });
+    }
+
+    const guest = await User.create({
+        username: 'TestScoreManuel',
+        email: `score-${randomUUID()}@example.com`,
+        passwordHash: 'non-utilise-dans-ce-test'
+    });
+
+    t.after(async () => {
+        await User.deleteOne({ _id: guest._id });
+    });
+
+    const game = await Game.create({
+        createdBy: player._id,
+        players: [player._id, guest._id],
+        miniGames: [conquest._id],
+        status: 'in_progress'
+    });
+
+    const response = await request(app)
+        .post(`/games/${game.id}/results`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+            miniGameId: conquest.id,
+            scores: [
+                { playerId: player.id, points: 999 },
+                { playerId: guest.id, points: 0 }
+            ]
+        })
+        .expect(403);
+
+    assert.equal(
+        response.body.message,
+        'Les scores de Conquête de couleurs sont calculés par le serveur.'
+    );
+
+    const saved = await Game.findById(game.id);
+    assert.equal(saved.status, 'in_progress');
+    assert.equal(saved.results.length, 0);
+});
