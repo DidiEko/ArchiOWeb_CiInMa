@@ -105,3 +105,11 @@ nav {
   display: flex;
   gap: 12px;
 }
+
+#start-button:disabled {
+  opacity: 1;
+  background: #dce5df;
+  color: #253c36;
+  border: 1px solid #939e98;
+  cursor: not-allowed;
+}

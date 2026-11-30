@@ -32,6 +32,11 @@ let registrationMode = false;
 let lobbySocket = null;
 let currentLobby = null;
 
+const lobbyStatus = document.querySelector('#lobby-status');
+const startButton = document.querySelector('#start-button');
+
+let startPending = false;
+
 function setRegistrationMode(enabled) {
     registrationMode = enabled;
     usernameField.hidden = !enabled;
@@ -309,6 +314,38 @@ function renderLobby(game) {
         playersList.appendChild(item);
     });
 
+    startButton.hidden = game.createdBy !== currentUser.id;
+
+    startButton.disabled =
+        startPending ||
+        !lobbySocket?.connected ||
+        game.players.length < 2 ||
+        game.status !== 'waiting';
+
+    if (game.status === 'in_progress') {
+        startButton.textContent = 'Partie en cours';
+    } else if (game.status === 'finished') {
+        startButton.textContent = 'Partie terminée';
+    } else if (startPending) {
+        startButton.textContent = 'Lancement…';
+    } else if (game.players.length < 2) {
+        startButton.textContent = 'En attente d’un autre joueur';
+    } else {
+        startButton.textContent = 'Lancer la partie';
+    }
+
+    if (game.status === 'in_progress') {
+        lobbyStatus.textContent = 'Partie lancée ! La manche est en cours.';
+    } else if (game.status === 'finished') {
+        lobbyStatus.textContent = 'La partie est terminée.';
+    } else if (game.createdBy === currentUser.id) {
+        lobbyStatus.textContent = game.players.length < 2
+            ? 'Il faut au moins deux joueurs pour lancer la partie.'
+            : 'Les joueurs sont prêts. Tu peux lancer la partie.';
+    } else {
+        lobbyStatus.textContent = 'En attente du lancement par le créateur.';
+    }
+
     lobbiesPanel.hidden = true;
     lobbyPanel.hidden = false;
 }
@@ -394,94 +431,157 @@ backButton.addEventListener('click', () => {
 });
 
 function closeLobbyConnection() {
-  lobbySocket?.disconnect();
-  lobbySocket = null;
-  currentLobby = null;
+    lobbySocket?.disconnect();
+    lobbySocket = null;
+    currentLobby = null;
 }
 
 function showLobby(game) {
-  closeLobbyConnection();
+    closeLobbyConnection();
 
-  const token = sessionStorage.getItem(TOKEN_KEY);
-  if (!token) return;
+    const token = sessionStorage.getItem(TOKEN_KEY);
+    if (!token) return;
 
-  currentLobby = game;
-  renderLobby(game);
+    currentLobby = game;
+    renderLobby(game);
 
-  const socket = io({
-    auth: { token },
-    autoConnect: false
-  });
+    const socket = io({
+        auth: { token },
+        autoConnect: false
+    });
 
-  lobbySocket = socket;
-  message.textContent = 'Connexion au salon…';
+    lobbySocket = socket;
+    message.textContent = 'Connexion au salon…';
 
-  socket.on('connect', async () => {
-    try {
-      const response = await socket.timeout(4000).emitWithAck(
-        'lobby:subscribe',
-        game.id
-      );
+    socket.on('connect', async () => {
+        try {
+            const response = await socket.timeout(4000).emitWithAck(
+                'lobby:subscribe',
+                game.id
+            );
 
-      if (lobbySocket !== socket) return;
+            if (lobbySocket !== socket) return;
 
-      if (!response.ok) {
-        throw new Error(response.message);
-      }
+            if (!response.ok) {
+                throw new Error(response.message);
+            }
 
-      currentLobby = {
-        ...currentLobby,
-        createdBy: response.lobby.createdBy,
-        players: response.lobby.players,
-        miniGames: response.lobby.miniGames,
-        status: response.lobby.status
-      };
+            currentLobby = {
+                ...currentLobby,
+                createdBy: response.lobby.createdBy,
+                players: response.lobby.players,
+                miniGames: response.lobby.miniGames,
+                status: response.lobby.status
+            };
 
-      renderLobby(currentLobby);
-      message.textContent = '';
-    } catch (error) {
-      if (lobbySocket !== socket) return;
+            renderLobby(currentLobby);
+            message.textContent = '';
+        } catch (error) {
+            if (lobbySocket !== socket) return;
 
-      message.textContent =
-        error.message || 'Impossible de se connecter au salon.';
+            message.textContent =
+                error.message || 'Impossible de se connecter au salon.';
 
-      closeLobbyConnection();
-    }
-  });
+            closeLobbyConnection();
+        }
+    });
 
-  socket.on('lobby:updated', (event) => {
-    if (
-      lobbySocket !== socket ||
-      event.gameId !== currentLobby?.id
-    ) {
-      return;
-    }
+    socket.on('lobby:updated', (event) => {
+        if (
+            lobbySocket !== socket ||
+            event.gameId !== currentLobby?.id
+        ) {
+            return;
+        }
 
-    currentLobby = {
-      ...currentLobby,
-      players: event.players,
-      status: event.status
-    };
+        currentLobby = {
+            ...currentLobby,
+            players: event.players,
+            status: event.status
+        };
 
-    renderLobby(currentLobby);
-  });
+        renderLobby(currentLobby);
+    });
 
-  socket.on('disconnect', () => {
-    if (lobbySocket !== socket) return;
+    socket.on('disconnect', () => {
+        if (lobbySocket !== socket) return;
 
-    message.textContent = 'Connexion interrompue. Reconnexion en cours…';
-  });
+        renderLobby(currentLobby);
+        message.textContent = 'Connexion interrompue. Reconnexion en cours…';
+    });
 
-  socket.on('connect_error', (error) => {
-    if (lobbySocket !== socket) return;
+    socket.on('connect_error', (error) => {
+        if (lobbySocket !== socket) return;
 
-    message.textContent = `Connexion au salon impossible. ${error.message}`;
-  });
+        message.textContent = `Connexion au salon impossible. ${error.message}`;
+    });
 
-  socket.connect();
+    socket.on('game:started', (event) => {
+        if (
+            lobbySocket !== socket ||
+            event.gameId !== currentLobby?.id
+        ) {
+            return;
+        }
+
+        currentLobby = {
+            ...currentLobby,
+            status: event.status
+        };
+
+        renderLobby(currentLobby);
+    });
+
+    socket.connect();
 }
 
 backButton.addEventListener('click', closeLobbyConnection);
 logoutButton.addEventListener('click', closeLobbyConnection);
+
+startButton.addEventListener('click', async () => {
+    if (
+        startPending ||
+        !currentLobby ||
+        currentLobby.status !== 'waiting' ||
+        currentLobby.createdBy !== currentUser.id ||
+        currentLobby.players.length < 2 ||
+        !lobbySocket?.connected
+    ) {
+        return;
+    }
+
+    const gameId = currentLobby.id;
+    const socket = lobbySocket;
+    const token = sessionStorage.getItem(TOKEN_KEY);
+
+    if (!token) return;
+
+    startPending = true;
+    message.textContent = '';
+    renderLobby(currentLobby);
+
+    try {
+        const game = await gameRequest(
+            `/games/${gameId}/start`,
+            token,
+            {}
+        );
+
+        if (lobbySocket !== socket) return;
+
+        currentLobby = game;
+        renderLobby(currentLobby);
+    } catch (error) {
+        if (lobbySocket !== socket) return;
+
+        message.textContent = error.message;
+    } finally {
+        startPending = false;
+
+        if (lobbySocket === socket && currentLobby) {
+            renderLobby(currentLobby);
+        }
+    }
+});
 
 restoreSession();
