@@ -37,6 +37,16 @@ const startButton = document.querySelector('#start-button');
 
 let startPending = false;
 
+const roundPanel = document.querySelector('#round-panel');
+const roundTimer = document.querySelector('#round-timer');
+const board = document.querySelector('#board');
+const resultsPanel = document.querySelector('#results-panel');
+const resultsList = document.querySelector('#results-list');
+
+let currentRound = null;
+let clockOffset = 0;
+let timerId = null;
+
 function setRegistrationMode(enabled) {
     registrationMode = enabled;
     usernameField.hidden = !enabled;
@@ -347,7 +357,7 @@ function renderLobby(game) {
     }
 
     lobbiesPanel.hidden = true;
-    lobbyPanel.hidden = false;
+    lobbyPanel.hidden = currentRound !== null;
 }
 
 async function enterLobby(game, alreadyJoined, button) {
@@ -434,6 +444,93 @@ function closeLobbyConnection() {
     lobbySocket?.disconnect();
     lobbySocket = null;
     currentLobby = null;
+    stopRound();
+}
+
+function stopRound() {
+    clearInterval(timerId);
+    currentRound = null;
+    roundPanel.hidden = true;
+}
+
+function showRound(round, serverNow) {
+    clockOffset = serverNow - Date.now();
+    currentRound = round;
+    lobbyPanel.hidden = true;
+    roundPanel.hidden = false;
+    resultsPanel.hidden = true;
+    board.inert = round.finishedAt !== undefined;
+    board.style.gridTemplateColumns = `repeat(${round.width}, 1fr)`;
+    board.replaceChildren();
+
+    round.grid.forEach((row, y) => {
+        row.forEach((owner, x) => {
+            const cell = document.createElement('button');
+            cell.type = 'button';
+            cell.className = 'cell';
+            cell.addEventListener('click', () => paint(x, y));
+            board.appendChild(cell);
+            setCell(x, y, owner);
+        });
+    });
+
+    startTimer();
+}
+
+function setCell(x, y, owner) {
+    currentRound.grid[y][x] = owner;
+    const cell = board.children[y * currentRound.width + x];
+    cell.style.background = owner ? currentRound.colors[owner] : '#ffffff';
+}
+
+function startTimer() {
+    const tick = () => {
+        const remaining = currentRound.endsAt - (Date.now() + clockOffset);
+        roundTimer.textContent = `Temps restant : ${Math.max(0, Math.ceil(remaining / 1000))} s`;
+
+        if (remaining <= 0) {
+            clearInterval(timerId);
+        }
+    };
+
+    tick();
+    clearInterval(timerId);
+    timerId = setInterval(tick, 250);
+}
+
+async function paint(x, y) {
+    if (!currentRound || !lobbySocket?.connected) return;
+
+    try {
+        const reply = await lobbySocket
+            .timeout(4000)
+            .emitWithAck('round:paint', currentLobby.id, { x, y });
+
+        if (!reply.ok) {
+            message.textContent = reply.message;
+        }
+    } catch {
+        message.textContent = 'Appui non envoyé. Vérifie ta connexion.';
+    }
+}
+
+function playerLabel(playerId) {
+    if (playerId === currentUser.id) return 'Toi';
+    return `Joueur ${currentLobby.players.indexOf(playerId) + 1}`;
+}
+
+function showResults(event) {
+    board.inert = true;
+    clearInterval(timerId);
+    roundTimer.textContent = 'Manche terminée';
+    resultsPanel.hidden = false;
+    resultsList.replaceChildren();
+
+    event.leaderboard.forEach((entry) => {
+        const item = document.createElement('li');
+        item.textContent = `${playerLabel(entry.playerId)} : ${entry.totalPoints} point(s)`;
+        resultsList.appendChild(item);
+    });
 }
 
 function showLobby(game) {
@@ -476,6 +573,10 @@ function showLobby(game) {
 
             renderLobby(currentLobby);
             message.textContent = '';
+
+            if (response.round) {
+                showRound(response.round, response.serverNow);
+            }
         } catch (error) {
             if (lobbySocket !== socket) return;
 
@@ -530,6 +631,32 @@ function showLobby(game) {
         };
 
         renderLobby(currentLobby);
+    });
+
+    socket.on('round:state', (event) => {
+        if (lobbySocket !== socket || event.gameId !== currentLobby?.id) return;
+
+        showRound(event.round, event.serverNow);
+    });
+
+    socket.on('round:cellPainted', (event) => {
+        if (lobbySocket !== socket || event.gameId !== currentLobby?.id) return;
+
+        event.changedCells.forEach(({ x, y, playerId }) => setCell(x, y, playerId));
+    });
+
+    socket.on('round:ended', (event) => {
+        if (lobbySocket !== socket || event.gameId !== currentLobby?.id) return;
+
+        board.inert = true;
+        clearInterval(timerId);
+        roundTimer.textContent = 'Manche terminée';
+    });
+
+    socket.on('round:results', (event) => {
+        if (lobbySocket !== socket || event.gameId !== currentLobby?.id) return;
+
+        showResults(event);
     });
 
     socket.connect();
