@@ -113,3 +113,23 @@ nav {
   border: 1px solid #939e98;
   cursor: not-allowed;
 }
+#board {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  max-width: 420px;
+  margin-block: 12px;
+}
+
+#board .cell {
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid #939e98;
+  background: #ffffff;
+  cursor: pointer;
+}
+
+#board[inert] {
+  opacity: 0.7;
+}
