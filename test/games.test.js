@@ -11,7 +11,15 @@ import User from '../models/User.js';
 
 let player;
 let miniGame;
+let conquest;
+let conquestCreatedHere = false;
 let token;
+
+const DEFAULT_SETTINGS = {
+    rounds: 1,
+    roundSeconds: 30,
+    board: { width: 10, height: 14 }
+};
 
 before(async () => {
     await mongoose.connect('mongodb://127.0.0.1:27017/archioweb_ciinma_test');
@@ -30,6 +38,18 @@ before(async () => {
         description: 'Peins le plus de surface possible.'
     });
 
+    // Seul mini-jeu jouable : on réutilise celui de la base de test s'il existe.
+    conquest = await MiniGame.findOne({ slug: 'conquete-de-couleurs' });
+
+    if (!conquest) {
+        conquest = await MiniGame.create({
+            name: 'Conquête de couleurs',
+            slug: 'conquete-de-couleurs',
+            description: 'Peins le plus de surface possible.'
+        });
+        conquestCreatedHere = true;
+    }
+
     token = jwt.sign({}, process.env.JWT_SECRET, {
         algorithm: 'HS256',
         subject: player.id,
@@ -47,6 +67,10 @@ after(async () => {
         if (miniGame) {
             await MiniGame.deleteOne({ _id: miniGame._id });
         }
+
+        if (conquestCreatedHere) {
+            await MiniGame.deleteOne({ _id: conquest._id });
+        }
     } finally {
         await mongoose.disconnect();
     }
@@ -56,7 +80,7 @@ test('POST /games crée un salon avec son créateur comme seul joueur', async ()
     const response = await request(app)
         .post('/games')
         .set('Authorization', `Bearer ${token}`)
-        .send({ miniGameIds: [miniGame.id] })
+        .send({ miniGameIds: [conquest.id] })
         .expect(201);
 
     const game = await Game.findById(response.body.id);
@@ -64,7 +88,74 @@ test('POST /games crée un salon avec son créateur comme seul joueur', async ()
     assert.equal(game.status, 'waiting');
     assert.equal(game.createdBy.toString(), player.id);
     assert.deepEqual(game.players.map(String), [player.id]);
-    assert.deepEqual(game.miniGames.map(String), [miniGame.id]);
+    assert.deepEqual(game.miniGames.map(String), [conquest.id]);
+    assert.deepEqual(response.body.settings, DEFAULT_SETTINGS);
+});
+
+test('POST /games enregistre les réglages choisis par le créateur', async () => {
+    const response = await request(app)
+        .post('/games')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+            miniGameIds: [conquest.id],
+            settings: { rounds: 3, roundSeconds: 45, board: 'large' }
+        })
+        .expect(201);
+
+    const game = await Game.findById(response.body.id);
+    assert.deepEqual(game.toObject().settings, {
+        rounds: 3,
+        roundSeconds: 45,
+        board: { width: 14, height: 20 }
+    });
+});
+
+test('POST /games accepte un plateau personnalisé', async () => {
+    const response = await request(app)
+        .post('/games')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+            miniGameIds: [conquest.id],
+            settings: { board: { width: 12, height: 6 } }
+        })
+        .expect(201);
+
+    assert.deepEqual(response.body.settings.board, { width: 12, height: 6 });
+});
+
+test('POST /games refuse un nombre de manches invalide', async () => {
+    await request(app)
+        .post('/games')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ miniGameIds: [conquest.id], settings: { rounds: 6 } })
+        .expect(400);
+});
+
+test('POST /games refuse une durée de manche invalide', async () => {
+    await request(app)
+        .post('/games')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ miniGameIds: [conquest.id], settings: { roundSeconds: 10 } })
+        .expect(400);
+});
+
+test('POST /games refuse un plateau invalide', async () => {
+    await request(app)
+        .post('/games')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+            miniGameIds: [conquest.id],
+            settings: { board: { width: 3, height: 50 } }
+        })
+        .expect(400);
+});
+
+test('POST /games refuse un mini-jeu que le serveur ne sait pas jouer', async () => {
+    await request(app)
+        .post('/games')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ miniGameIds: [miniGame.id] })
+        .expect(422);
 });
 
 test('POST /games refuse un mini-jeu introuvable', async () => {
@@ -150,6 +241,7 @@ test('GET /games/:id renvoie le salon demandé', async () => {
         createdBy: player.id,
         players: [player.id],
         miniGames: [miniGame.id],
+        settings: DEFAULT_SETTINGS,
         status: 'waiting'
     });
 });
@@ -356,22 +448,6 @@ test('POST /games/:id/results enregistre la dernière manche une seule fois', as
 });
 
 test('POST /games/:id/results refuse les scores manuels de Conquête', async (t) => {
-    let conquest = await MiniGame.findOne({
-        slug: 'conquete-de-couleurs'
-    });
-
-    if (!conquest) {
-        conquest = await MiniGame.create({
-            name: 'Conquête de couleurs',
-            slug: 'conquete-de-couleurs',
-            description: 'Peins le plus de surface possible.'
-        });
-
-        t.after(async () => {
-            await MiniGame.deleteOne({ _id: conquest._id });
-        });
-    }
-
     const guest = await User.create({
         username: 'TestScoreManuel',
         email: `score-${randomUUID()}@example.com`,

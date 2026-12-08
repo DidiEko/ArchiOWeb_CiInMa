@@ -52,7 +52,13 @@ function isValidSide(value) {
 
 // Crée l'état de départ d'une manche : grille vide, couleurs et chrono.
 // playerIds : identifiants des joueurs, dans l'ordre d'arrivée dans le salon.
-export function createRound({ playerIds, size = 'medium', now = Date.now() }) {
+// durationMs : durée de la manche, choisie par le créateur du salon.
+export function createRound({
+    playerIds,
+    size = 'medium',
+    durationMs = ROUND_DURATION_MS,
+    now = Date.now()
+}) {
     if (
         !Array.isArray(playerIds) ||
         playerIds.length < 2 ||
@@ -84,7 +90,7 @@ export function createRound({ playerIds, size = 'medium', now = Date.now() }) {
         grid,
         colors,
         startsAt: now,
-        endsAt: now + ROUND_DURATION_MS
+        endsAt: now + durationMs
     };
 }
 
