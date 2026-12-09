@@ -1,36 +1,36 @@
 import Game from '../models/Game.js';
 
-// Enregistre le résultat de la prochaine manche d'une partie.
+// Enregistre le résultat d'une manche d'une partie.
+// roundIndex : numéro de la manche, à partir de 0.
 // La condition de la mise à jour garantit qu'un résultat n'est enregistré
-// qu'une seule fois, même si deux finalisations arrivent en même temps.
+// qu'une seule fois par manche, même si deux finalisations arrivent en même temps.
 // scores : [{ playerId, points }]
 // Renvoie la partie mise à jour, ou null si rien n'a été enregistré.
-export async function saveRoundResult(gameId, miniGameId, scores) {
-    const game = await Game.findById(gameId).select('status miniGames results');
+export async function saveRoundResult(gameId, roundIndex, scores) {
+    const game = await Game.findById(gameId)
+        .select('status miniGames results settings');
 
-    if (!game || game.status !== 'in_progress') {
+    if (
+        !game ||
+        game.status !== 'in_progress' ||
+        game.results.length !== roundIndex ||
+        roundIndex >= game.settings.rounds
+    ) {
         return null;
     }
 
-    const roundIndex = game.results.length;
-    const expectedMiniGame = game.miniGames[roundIndex];
-
-    if (!expectedMiniGame?.equals(miniGameId)) {
-        return null;
-    }
-
-    const isLastRound = roundIndex === game.miniGames.length - 1;
+    const isLastRound = roundIndex === game.settings.rounds - 1;
 
     return Game.findOneAndUpdate(
         {
             _id: gameId,
             status: 'in_progress',
-            'results.miniGame': { $ne: expectedMiniGame }
+            results: { $size: roundIndex }
         },
         {
             $push: {
                 results: {
-                    miniGame: expectedMiniGame,
+                    miniGame: game.miniGames[0],
                     scores: scores.map(({ playerId, points }) => ({
                         player: playerId,
                         points

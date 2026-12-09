@@ -60,3 +60,27 @@ test('Une manche se termine une seule fois après son échéance', () => {
   assert.equal(finishRound(gameId, round.endsAt + 1), null);
   assert.equal(round.finishedAt, round.endsAt);
 });
+
+test('Une nouvelle manche démarre après la fin de la précédente', () => {
+  const gameId = randomUUID();
+  const first = startRound(gameId, ['alice', 'bob'], { index: 0, total: 2 });
+
+  finishRound(gameId, first.endsAt);
+  const second = startRound(gameId, ['alice', 'bob'], { index: 1, total: 2 });
+
+  assert.notEqual(second, first);
+  assert.equal(getRound(gameId), second);
+  assert.equal(second.index, 1);
+  assert.equal(second.total, 2);
+});
+
+test('Une manche utilise la taille et la durée choisies', () => {
+  const round = startRound(randomUUID(), ['alice', 'bob'], {
+    size: { width: 12, height: 6 },
+    durationMs: 45_000
+  });
+
+  assert.equal(round.width, 12);
+  assert.equal(round.height, 6);
+  assert.equal(round.endsAt - round.startsAt, 45_000);
+});

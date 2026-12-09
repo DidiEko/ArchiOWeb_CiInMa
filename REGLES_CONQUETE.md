@@ -2,20 +2,54 @@
 
 Étape 03 du calendrier en relais. Le code est dans [`game/conquest.js`](game/conquest.js) et les tests dans [`test/conquest.test.js`](test/conquest.test.js).
 
-## Règles proposées (à valider par le groupe)
+## Règles d’une manche
 
 | Règle | Valeur | Où la changer |
 | --- | --- | --- |
 | Tailles de plateau | Petit 8 × 10, moyen 10 × 14 (par défaut), grand 14 × 20 | `BOARD_SIZES` |
 | Taille personnalisée | Largeur et hauteur entières, de 6 à 20 cases | `MIN_SIDE`, `MAX_SIDE` |
-| Durée de la manche | 30 secondes | `ROUND_DURATION_MS` |
+| Durée de la manche | Choisie par le créateur, de 20 à 60 s (30 s par défaut) | `game/settings.js` |
 | Joueurs | 2 à 4, tous différents | `createRound` |
 | Couleurs | Une par joueur, dans l’ordre d’arrivée dans le salon. Palette Okabe-Ito, lisible par les daltoniens | `PLAYER_COLORS` |
 | Zone peinte par appui | La case touchée et ses 4 voisines (croix). Au bord, seules les cases dans la grille sont peintes | `PAINT_PATTERN` |
 | Appuis autorisés | Par un joueur de la manche, dans la grille, entre le début et la fin du chrono | `applyTap` |
 | Cases adverses | Un appui repeint les cases des autres joueurs | `applyTap` |
 
-À décider : qui choisit la taille du plateau et à quel moment. Proposition : le créateur, à la création du salon.
+## Déroulement d’une partie (étape 08)
+
+Décision du groupe : on garde un seul mini-jeu, Conquête de couleurs, joué en plusieurs manches. Réflexes colorés et Mémoire des couleurs ne sont pas développés.
+
+### Réglages choisis par le créateur
+
+Le créateur choisit les réglages **une seule fois**, à la création du salon. Ils valent pour toutes les manches et ne changent plus ensuite (ils sont enregistrés dans `game.settings`).
+
+| Réglage | Valeurs | Par défaut |
+| --- | --- | --- |
+| `rounds` : nombre de manches | 1 à 5 | 1 |
+| `roundSeconds` : durée de chaque manche | 20 à 60 secondes | 30 |
+| `board` : taille du plateau | `small` (8 × 10), `medium` (10 × 14), `large` (14 × 20) ou `{ width, height }` de 6 à 20 cases | `medium` |
+
+```http
+POST /games
+Authorization: Bearer <JWT>
+Content-Type: application/json
+
+{
+  "miniGameIds": ["<id de Conquête de couleurs>"],
+  "settings": { "rounds": 3, "roundSeconds": 40, "board": "large" }
+}
+```
+
+Réponses : `201` avec `settings` complétés (`board` est toujours renvoyé en `{ width, height }`), `400` si un réglage est invalide, `422` si le mini-jeu n’est pas Conquête de couleurs (le serveur ne sait pas en faire jouer d’autres). Les limites sont dans `game/settings.js`.
+
+### Enchaînement des manches
+
+manche 1 → classement provisoire (8 s) → manche 2 → … → dernière manche → classement final
+
+- `game/match.js` lance chaque manche, attend la fin du chrono, enregistre le résultat, publie le classement, puis lance la manche suivante après `PAUSE_BETWEEN_ROUNDS_MS` (8 s).
+- Le classement additionne les cases peintes de toutes les manches déjà jouées. Les joueurs à égalité partagent le même rang (1, 1, 3).
+- Chaque manche n’est enregistrée qu’une fois : `saveRoundResult(gameId, roundIndex, scores)` refuse une manche déjà enregistrée ou qui n’est pas la suivante.
+- La partie passe à `finished` après la dernière manche. `GET /games/:id/leaderboard` donne alors le classement final.
 
 ## Utilisation
 
@@ -23,7 +57,11 @@
 import { applyTap, createRound } from './game/conquest.js';
 
 // Au lancement de la manche, avec les joueurs dans l’ordre du salon
-const round = createRound({ playerIds: game.players.map(String), size: 'medium' });
+const round = createRound({
+    playerIds: game.players.map(String),
+    size: game.settings.board,
+    durationMs: game.settings.roundSeconds * 1000
+});
 
 // À chaque appui reçu ; playerId vient du JWT, jamais du client
 const result = applyTap(round, socket.data.userId, tap);
@@ -103,13 +141,18 @@ L’enregistrement passe par une mise à jour MongoDB conditionnelle : si deux f
 
 ### Événements Socket.IO de fin de manche
 
-1. `round:ended`, inchangé (étape 04) : le chrono est terminé.
-2. `round:results`, envoyé **après** l’enregistrement du résultat :
+1. `round:state` : une manche commence. `round.index` (à partir de 0) et `round.total` indiquent « manche 2 sur 3 ».
+2. `round:ended` : le chrono est terminé.
+3. `round:results`, envoyé **après** l’enregistrement du résultat :
 
 ```json
 {
   "gameId": "6650…f3",
-  "status": "finished",
+  "status": "in_progress",
+  "roundIndex": 0,
+  "totalRounds": 3,
+  "serverNow": 1765201234000,
+  "nextRoundAt": 1765201242000,
   "scores": [
     { "playerId": "6650…a1", "points": 64 },
     { "playerId": "6650…b2", "points": 51 }
@@ -125,5 +168,6 @@ L’enregistrement passe par une mise à jour MongoDB conditionnelle : si deux f
 - `leaderboard` : le cumul de toutes les manches déjà enregistrées. Les joueurs à égalité partagent le même rang (1, 1, 3).
 - `totalPoints` est une chaîne de caractères, comme dans `GET /games/:id/leaderboard`.
 - `status` vaut `finished` après la dernière manche, sinon `in_progress`.
+- `nextRoundAt` : heure du serveur à laquelle la manche suivante démarre (8 s après), ou `null` après la dernière manche. Avec `serverNow`, le client peut afficher un compte à rebours.
 
-Pour l’instant, les points d’une manche sont les cases brutes. Le barème du tournoi (N à 1 point par manche) est prévu à l’étape 08.
+Comme toutes les manches sont des manches de Conquête, les points sont les cases peintes : il n’y a pas besoin de barème de tournoi (N à 1 point) pour comparer des jeux différents.

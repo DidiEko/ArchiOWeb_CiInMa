@@ -42,6 +42,39 @@ const gameSchema = new Schema(
             type: Schema.Types.ObjectId,
             ref: 'MiniGame'
         }],
+        // Réglages choisis par le créateur, figés pour toute la partie.
+        settings: {
+            rounds: {
+                type: Number,
+                min: 1,
+                max: 5,
+                default: 1,
+                validate: Number.isInteger
+            },
+            roundSeconds: {
+                type: Number,
+                min: 20,
+                max: 60,
+                default: 30,
+                validate: Number.isInteger
+            },
+            board: {
+                width: {
+                    type: Number,
+                    min: 6,
+                    max: 20,
+                    default: 10,
+                    validate: Number.isInteger
+                },
+                height: {
+                    type: Number,
+                    min: 6,
+                    max: 20,
+                    default: 14,
+                    validate: Number.isInteger
+                }
+            }
+        },
         results: {
             type: [roundResultSchema],
             default: []

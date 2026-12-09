@@ -32,10 +32,10 @@ Point de départ vérifié le 11 novembre 2026. Lisez [AGENTS.md](AGENTS.md) pou
 
 | ID | Action | Critère de validation |
 | --- | --- | --- |
-| P3.1 | Valider le barème de tournoi, les égalités, l’ordre des manches et le troisième mini-jeu. La fiche propose N à 1 point par manche. L’API actuelle additionne les points reçus. | Les mesures brutes de chaque jeu et les points du tournoi sont définis, y compris les cas d’égalité. Les exemples de score sont testables. |
-| P3.2 | Ajouter Réflexes colorés, puis le troisième mini-jeu retenu. Relier l’enchaînement des manches et afficher le classement provisoire entre elles. | Les mêmes participants parcourent le tournoi complet, dans l’ordre prévu, jusqu’au classement final. |
+| P3.1 | ✅ Fait (étape 08). Décision du groupe : un seul mini-jeu, Conquête de couleurs, joué en 1 à 5 manches. Points = cases peintes, cumulées sur les manches ; égalité = même rang. Pas de barème N à 1 ni de troisième jeu. Voir `REGLES_CONQUETE.md`. | Les mesures brutes de chaque jeu et les points du tournoi sont définis, y compris les cas d’égalité. Les exemples de score sont testables. |
+| P3.2 | ✅ Serveur fait (étape 08) : enchaînement des manches et classement provisoire 8 s entre elles (`game/match.js`). Reste l’écran : choix des réglages à la création du salon, « manche X sur Y » et compte à rebours avant la manche suivante. | Les mêmes participants parcourent le tournoi complet, dans l’ordre prévu, jusqu’au classement final. |
 | P3.3 | Compléter le parcours mobile. Prévoir connexion, accès au salon, attente, lancement, jeu, résultats et historique selon le périmètre validé. Prévoir des repères visuels en complément des couleurs. | Le groupe peut reproduire le parcours de démonstration sur les appareils retenus. |
-| P3.4 | Définir les paramètres configurables des mini-jeux et les figer par partie si le scénario validé le demande. | L’historique peut expliquer les règles appliquées à une ancienne manche après une modification du catalogue. |
+| P3.4 | ✅ Fait (étape 08) : le créateur choisit le nombre de manches, leur durée et la taille du plateau ; ces réglages sont figés dans `game.settings`. | L’historique peut expliquer les règles appliquées à une ancienne manche après une modification du catalogue. |
 
 ## P4 — Compléter le périmètre REST et préparer le rendu
 

@@ -3,14 +3,17 @@ import mongoose from 'mongoose';
 import authenticate from '../middlewares/authenticate.js';
 import Game from '../models/Game.js';
 import MiniGame from '../models/MiniGame.js';
-import { startRound, finishRound } from '../game/rounds.js';
-import { computeScores } from '../game/conquest.js';
+import { playRound } from '../game/match.js';
 import { buildLeaderboard, saveRoundResult } from '../game/results.js';
+import { parseGameSettings } from '../game/settings.js';
+
+// Seul mini-jeu que le serveur sait faire jouer pour l'instant.
+const PLAYABLE_SLUG = 'conquete-de-couleurs';
 
 const router = Router();
 
 router.post('/', authenticate, async (req, res) => {
-    const { miniGameIds } = req.body ?? {};
+    const { miniGameIds, settings: requestedSettings } = req.body ?? {};
 
     if (
         !Array.isArray(miniGameIds) ||
@@ -31,6 +34,23 @@ router.post('/', authenticate, async (req, res) => {
         });
     }
 
+    if (
+        requestedSettings !== undefined &&
+        (typeof requestedSettings !== 'object' ||
+            requestedSettings === null ||
+            Array.isArray(requestedSettings))
+    ) {
+        return res.status(400).json({
+            message: 'Les réglages doivent être un objet.'
+        });
+    }
+
+    const { settings, message } = parseGameSettings(requestedSettings);
+
+    if (!settings) {
+        return res.status(400).json({ message });
+    }
+
     try {
         const count = await MiniGame.countDocuments({
             _id: { $in: ids },
@@ -43,10 +63,22 @@ router.post('/', authenticate, async (req, res) => {
             });
         }
 
+        const playableCount = await MiniGame.countDocuments({
+            _id: { $in: ids },
+            slug: PLAYABLE_SLUG
+        });
+
+        if (playableCount !== ids.length) {
+            return res.status(422).json({
+                message: 'Seul le mini-jeu Conquête de couleurs est jouable pour l’instant.'
+            });
+        }
+
         const game = await Game.create({
             createdBy: req.user._id,
             players: [req.user._id],
-            miniGames: ids
+            miniGames: ids,
+            settings
         });
 
         return res.status(201).json({
@@ -54,6 +86,7 @@ router.post('/', authenticate, async (req, res) => {
             createdBy: game.createdBy,
             players: game.players,
             miniGames: game.miniGames,
+            settings: game.settings,
             status: game.status
         });
     } catch {
@@ -140,6 +173,7 @@ router.get('/:id', authenticate, async (req, res) => {
             createdBy: game.createdBy,
             players: game.players,
             miniGames: game.miniGames,
+            settings: game.settings,
             status: game.status
         });
     } catch {
@@ -247,55 +281,21 @@ router.post('/:id/start', authenticate, async (req, res) => {
             const firstMiniGame = await MiniGame.findById(game.miniGames[0])
                 .select('slug');
 
-            let round = null;
-
-            if (firstMiniGame?.slug === 'conquete-de-couleurs') {
-                round = startRound(game.id, game.players.map(String));
-            }
-
             io?.to(`game:${game.id}`).emit('game:started', {
                 gameId: game.id,
                 status: game.status
             });
 
-            if (round) {
-                io?.to(`game:${game.id}`).emit('round:state', {
-                    gameId: game.id,
-                    serverNow: Date.now(),
-                    round
-                });
-
-                function endWhenReady() {
-                    const remaining = round.endsAt - Date.now();
-
-                    if (remaining > 0) {
-                        setTimeout(endWhenReady, remaining).unref();
-                        return;
-                    }
-
-                    const endedRound = finishRound(game.id);
-
-                    if (!endedRound) return;
-
-                    io?.to(`game:${game.id}`).emit('round:ended', {
-                        gameId: game.id,
-                        serverNow: Date.now(),
-                        endsAt: endedRound.endsAt
-                    });
-
-                    publishRoundResults(io, game.id, firstMiniGame._id, endedRound);
-                }
-
-                setTimeout(
-                    endWhenReady,
-                    Math.max(0, round.endsAt - Date.now())
-                ).unref();
+            if (firstMiniGame?.slug === PLAYABLE_SLUG) {
+                playRound(io, game, 0);
             }
+
             return res.json({
                 id: game.id,
                 createdBy: game.createdBy,
                 players: game.players,
                 miniGames: game.miniGames,
+                settings: game.settings,
                 status: game.status
             });
         }
@@ -441,7 +441,7 @@ router.post('/:id/results', authenticate, async (req, res) => {
             });
         }
 
-        const updatedGame = await saveRoundResult(id, expectedMiniGame, scores);
+        const updatedGame = await saveRoundResult(id, roundIndex, scores);
 
         if (!updatedGame) {
             return res.status(409).json({
@@ -470,7 +470,7 @@ router.get('/:id/leaderboard', authenticate, async (req, res) => {
 
     try {
         const game = await Game.findById(id)
-            .select('status players miniGames results');
+            .select('status players miniGames results settings');
 
         if (!game) {
             return res.status(404).json({ message: 'Partie introuvable.' });
@@ -479,7 +479,7 @@ router.get('/:id/leaderboard', authenticate, async (req, res) => {
         if (
             game.status !== 'finished' ||
             game.results.length === 0 ||
-            game.results.length !== game.miniGames.length
+            game.results.length !== game.settings.rounds
         ) {
             return res.status(409).json({
                 message: 'Le classement est disponible après la dernière manche.'
@@ -495,26 +495,5 @@ router.get('/:id/leaderboard', authenticate, async (req, res) => {
         });
     }
 });
-
-// Fin d'une manche de Conquête de couleurs : calcule les scores à partir
-// de la grille du serveur, les enregistre une seule fois, puis publie
-// le classement aux joueurs de la partie.
-async function publishRoundResults(io, gameId, miniGameId, round) {
-    try {
-        const scores = computeScores(round);
-        const savedGame = await saveRoundResult(gameId, miniGameId, scores);
-
-        if (!savedGame) return;
-
-        io?.to(`game:${gameId}`).emit('round:results', {
-            gameId,
-            status: savedGame.status,
-            scores,
-            leaderboard: buildLeaderboard(savedGame)
-        });
-    } catch (error) {
-        console.error('Impossible d’enregistrer les résultats de la manche.', error);
-    }
-}
 
 export default router;

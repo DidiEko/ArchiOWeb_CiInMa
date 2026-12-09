@@ -75,6 +75,16 @@ test('createRound fixe la fin de la manche après la durée prévue', () => {
     assert.equal(round.endsAt, NOW + ROUND_DURATION_MS);
 });
 
+test('createRound utilise la durée choisie par le créateur', () => {
+    const round = createRound({
+        playerIds: [ALICE, BOB],
+        durationMs: 45_000,
+        now: NOW
+    });
+
+    assert.equal(round.endsAt, NOW + 45_000);
+});
+
 test('createRound refuse un nombre de joueurs invalide', () => {
     assert.throws(() => createRound({ playerIds: [ALICE] }));
     assert.throws(() => createRound({ playerIds: ['a', 'b', 'c', 'd', 'e'] }));

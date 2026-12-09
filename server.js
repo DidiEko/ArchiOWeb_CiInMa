@@ -56,7 +56,7 @@ try {
         const currentGame = await Game.findOne({
           _id: game._id,
           players: socket.data.userId
-        }).select('createdBy players miniGames status');
+        }).select('createdBy players miniGames settings status');
 
         if (!currentGame) {
           await socket.leave(`game:${game._id}`);
@@ -72,6 +72,7 @@ try {
             createdBy: currentGame.createdBy.toString(),
             players: currentGame.players.map((id) => id.toString()),
             miniGames: currentGame.miniGames.map((id) => id.toString()),
+            settings: currentGame.settings,
             status: currentGame.status
           }
         });

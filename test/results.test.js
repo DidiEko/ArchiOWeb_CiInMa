@@ -8,7 +8,6 @@ import Game from '../models/Game.js';
 const creatorId = new mongoose.Types.ObjectId();
 const guestId = new mongoose.Types.ObjectId();
 const miniGameId = new mongoose.Types.ObjectId();
-const secondMiniGameId = new mongoose.Types.ObjectId();
 
 const scores = [
     { playerId: creatorId.toString(), points: 12 },
@@ -27,11 +26,12 @@ after(async () => {
     }
 });
 
-function createGameInProgress(miniGames = [miniGameId]) {
+function createGameInProgress(rounds = 1) {
     return Game.create({
         createdBy: creatorId,
         players: [creatorId, guestId],
-        miniGames,
+        miniGames: [miniGameId],
+        settings: { rounds },
         status: 'in_progress'
     });
 }
@@ -41,7 +41,7 @@ function createGameInProgress(miniGames = [miniGameId]) {
 test('saveRoundResult enregistre les scores de la dernière manche', async () => {
     const game = await createGameInProgress();
 
-    const saved = await saveRoundResult(game.id, miniGameId, scores);
+    const saved = await saveRoundResult(game.id, 0, scores);
 
     assert.equal(saved.status, 'finished');
     assert.equal(saved.results.length, 1);
@@ -52,20 +52,31 @@ test('saveRoundResult enregistre les scores de la dernière manche', async () =>
 });
 
 test('saveRoundResult garde la partie en cours s’il reste des manches', async () => {
-    const game = await createGameInProgress([miniGameId, secondMiniGameId]);
+    const game = await createGameInProgress(3);
 
-    const saved = await saveRoundResult(game.id, miniGameId, scores);
+    const saved = await saveRoundResult(game.id, 0, scores);
 
     assert.equal(saved.status, 'in_progress');
     assert.equal(saved.results.length, 1);
+});
+
+test('saveRoundResult termine la partie après la dernière manche choisie', async () => {
+    const game = await createGameInProgress(3);
+
+    await saveRoundResult(game.id, 0, scores);
+    await saveRoundResult(game.id, 1, scores);
+    const saved = await saveRoundResult(game.id, 2, scores);
+
+    assert.equal(saved.status, 'finished');
+    assert.equal(saved.results.length, 3);
 });
 
 test('saveRoundResult n’enregistre qu’un résultat pour deux finalisations', async () => {
     const game = await createGameInProgress();
 
     const [first, second] = await Promise.all([
-        saveRoundResult(game.id, miniGameId, scores),
-        saveRoundResult(game.id, miniGameId, scores)
+        saveRoundResult(game.id, 0, scores),
+        saveRoundResult(game.id, 0, scores)
     ]);
 
     assert.equal([first, second].filter(Boolean).length, 1);
@@ -82,15 +93,15 @@ test('saveRoundResult refuse une partie qui n’est pas en cours', async () => {
         status: 'waiting'
     });
 
-    const saved = await saveRoundResult(game.id, miniGameId, scores);
+    const saved = await saveRoundResult(game.id, 0, scores);
 
     assert.equal(saved, null);
 });
 
-test('saveRoundResult refuse un mini-jeu qui n’est pas la prochaine manche', async () => {
-    const game = await createGameInProgress([miniGameId, secondMiniGameId]);
+test('saveRoundResult refuse une manche qui n’est pas la prochaine', async () => {
+    const game = await createGameInProgress(3);
 
-    const saved = await saveRoundResult(game.id, secondMiniGameId, scores);
+    const saved = await saveRoundResult(game.id, 1, scores);
 
     assert.equal(saved, null);
 });
