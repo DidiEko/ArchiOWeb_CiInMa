@@ -43,9 +43,19 @@ const board = document.querySelector('#board');
 const resultsPanel = document.querySelector('#results-panel');
 const resultsList = document.querySelector('#results-list');
 
+const createForm = document.querySelector('#create-form');
+const createSubmit = document.querySelector('#create-submit');
+const createCancel = document.querySelector('#create-cancel');
+const customBoard = document.querySelector('#custom-board');
+const lobbySettings = document.querySelector('#lobby-settings');
+const roundTitle = document.querySelector('#round-title');
+const resultsTitle = document.querySelector('#results-title');
+const nextRound = document.querySelector('#next-round');
+
 let currentRound = null;
 let clockOffset = 0;
 let timerId = null;
+let nextRoundTimerId = null;
 
 function setRegistrationMode(enabled) {
     registrationMode = enabled;
@@ -73,6 +83,7 @@ function showAccount(user) {
     currentUser = user;
     lobbiesPanel.hidden = false;
     lobbyPanel.hidden = true;
+    hideCreateForm();
     welcome.textContent = `Bonjour ${user.username} !`;
     loginPanel.hidden = true;
     accountPanel.hidden = false;
@@ -304,6 +315,7 @@ async function gameRequest(path, token, body) {
 function renderLobby(game) {
     lobbyTitle.textContent = `Salon ${game.id.slice(-6)}`;
     lobbyCount.textContent = `${game.players.length}/4 joueurs`;
+    lobbySettings.textContent = describeSettings(game.settings);
     playersList.replaceChildren();
 
     game.players.forEach((playerId, index) => {
@@ -360,6 +372,16 @@ function renderLobby(game) {
     lobbyPanel.hidden = currentRound !== null;
 }
 
+// Exemple : « 3 manches de 40 s · plateau 14 × 20 »
+function describeSettings(settings) {
+    if (!settings) return '';
+
+    const { rounds, roundSeconds, board } = settings;
+    const roundsLabel = rounds > 1 ? `${rounds} manches` : '1 manche';
+
+    return `${roundsLabel} de ${roundSeconds} s · plateau ${board.width} × ${board.height}`;
+}
+
 async function enterLobby(game, alreadyJoined, button) {
     if (lobbyActionPending) return;
 
@@ -388,14 +410,49 @@ async function enterLobby(game, alreadyJoined, button) {
     }
 }
 
-createButton.addEventListener('click', async () => {
+// Création d'un salon : le créateur choisit les réglages une seule fois.
+// Ils valent pour toutes les manches de la partie.
+function hideCreateForm() {
+    createForm.hidden = true;
+    createButton.hidden = false;
+}
+
+createButton.addEventListener('click', () => {
+    message.textContent = '';
+    createButton.hidden = true;
+    createForm.hidden = false;
+    createForm.elements.rounds.focus();
+});
+
+createCancel.addEventListener('click', hideCreateForm);
+
+createForm.elements.board.addEventListener('change', () => {
+    customBoard.hidden = createForm.elements.board.value !== 'custom';
+});
+
+function readSettings() {
+    const { rounds, roundSeconds, board, boardWidth, boardHeight } =
+        createForm.elements;
+
+    return {
+        rounds: Number(rounds.value),
+        roundSeconds: Number(roundSeconds.value),
+        board: board.value === 'custom'
+            ? { width: Number(boardWidth.value), height: Number(boardHeight.value) }
+            : board.value
+    };
+}
+
+createForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+
     if (lobbyActionPending) return;
 
     const token = sessionStorage.getItem(TOKEN_KEY);
     if (!token) return;
 
     lobbyActionPending = true;
-    createButton.disabled = true;
+    createSubmit.disabled = true;
     message.textContent = '';
 
     try {
@@ -417,11 +474,13 @@ createButton.addEventListener('click', async () => {
         if (sessionStorage.getItem(TOKEN_KEY) !== token) return;
 
         const game = await gameRequest('/games', token, {
-            miniGameIds: [conquest.id]
+            miniGameIds: [conquest.id],
+            settings: readSettings()
         });
 
         if (sessionStorage.getItem(TOKEN_KEY) !== token) return;
 
+        hideCreateForm();
         showLobby(game);
     } catch (error) {
         if (sessionStorage.getItem(TOKEN_KEY) === token) {
@@ -429,7 +488,7 @@ createButton.addEventListener('click', async () => {
         }
     } finally {
         lobbyActionPending = false;
-        createButton.disabled = false;
+        createSubmit.disabled = false;
     }
 });
 
@@ -449,6 +508,7 @@ function closeLobbyConnection() {
 
 function stopRound() {
     clearInterval(timerId);
+    clearInterval(nextRoundTimerId);
     currentRound = null;
     roundPanel.hidden = true;
 }
@@ -459,6 +519,10 @@ function showRound(round, serverNow) {
     lobbyPanel.hidden = true;
     roundPanel.hidden = false;
     resultsPanel.hidden = true;
+    clearInterval(nextRoundTimerId);
+    roundTitle.textContent = round.total > 1
+        ? `Manche ${round.index + 1} sur ${round.total}`
+        : 'Manche en cours';
     board.inert = round.finishedAt !== undefined;
     board.style.gridTemplateColumns = `repeat(${round.width}, 1fr)`;
     board.replaceChildren();
@@ -526,11 +590,43 @@ function showResults(event) {
     resultsPanel.hidden = false;
     resultsList.replaceChildren();
 
+    const isFinal = event.status === 'finished';
+    resultsTitle.textContent = isFinal ? 'Classement final' : 'Classement provisoire';
+
+    // Points gagnés pendant la manche qui vient de se terminer.
+    const roundPoints = new Map(
+        event.scores.map(({ playerId, points }) => [playerId, points])
+    );
+
     event.leaderboard.forEach((entry) => {
         const item = document.createElement('li');
-        item.textContent = `${playerLabel(entry.playerId)} : ${entry.totalPoints} point(s)`;
+        const gained = roundPoints.get(entry.playerId) ?? 0;
+
+        item.textContent =
+            `${playerLabel(entry.playerId)} : ${entry.totalPoints} point(s) (+${gained} cette manche)`;
         resultsList.appendChild(item);
     });
+
+    clearInterval(nextRoundTimerId);
+    nextRound.textContent = '';
+
+    if (!event.nextRoundAt) return;
+
+    clockOffset = event.serverNow - Date.now();
+
+    const tick = () => {
+        const remaining = event.nextRoundAt - (Date.now() + clockOffset);
+        const seconds = Math.max(0, Math.ceil(remaining / 1000));
+
+        nextRound.textContent = `Manche ${event.roundIndex + 2} sur ${event.totalRounds} dans ${seconds} s`;
+
+        if (remaining <= 0) {
+            clearInterval(nextRoundTimerId);
+        }
+    };
+
+    tick();
+    nextRoundTimerId = setInterval(tick, 250);
 }
 
 function showLobby(game) {
@@ -568,6 +664,7 @@ function showLobby(game) {
                 createdBy: response.lobby.createdBy,
                 players: response.lobby.players,
                 miniGames: response.lobby.miniGames,
+                settings: response.lobby.settings,
                 status: response.lobby.status
             };
 

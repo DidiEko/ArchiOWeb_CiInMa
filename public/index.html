@@ -46,6 +46,46 @@
             <div id="lobbies-panel">
                 <button id="create-button" type="button">Créer un salon</button>
 
+                <form id="create-form" hidden>
+                    <h2>Nouveau salon</h2>
+
+                    <label for="rounds">Nombre de manches</label>
+                    <select id="rounds" name="rounds">
+                        <option value="1">1 manche</option>
+                        <option value="2">2 manches</option>
+                        <option value="3" selected>3 manches</option>
+                        <option value="4">4 manches</option>
+                        <option value="5">5 manches</option>
+                    </select>
+
+                    <label for="round-seconds">Durée de chaque manche (20 à 60 secondes)</label>
+                    <input id="round-seconds" name="roundSeconds" type="number" inputmode="numeric" min="20"
+                        max="60" value="30" required>
+
+                    <label for="board-size">Taille du plateau</label>
+                    <select id="board-size" name="board">
+                        <option value="small">Petit (8 × 10 cases)</option>
+                        <option value="medium" selected>Moyen (10 × 14 cases)</option>
+                        <option value="large">Grand (14 × 20 cases)</option>
+                        <option value="custom">Personnalisé</option>
+                    </select>
+
+                    <fieldset id="custom-board" hidden>
+                        <legend>Plateau personnalisé (6 à 20 cases par côté)</legend>
+
+                        <label for="board-width">Largeur</label>
+                        <input id="board-width" name="boardWidth" type="number" inputmode="numeric" min="6"
+                            max="20" value="10">
+
+                        <label for="board-height">Hauteur</label>
+                        <input id="board-height" name="boardHeight" type="number" inputmode="numeric" min="6"
+                            max="20" value="14">
+                    </fieldset>
+
+                    <button id="create-submit" type="submit">Créer le salon</button>
+                    <button id="create-cancel" class="secondary" type="button">Annuler</button>
+                </form>
+
                 <h2>Salons en attente</h2>
                 <button id="refresh-button" type="button">Actualiser</button>
 
@@ -61,6 +101,7 @@
             <div id="lobby-panel" hidden>
                 <h2 id="lobby-title"></h2>
                 <p id="lobby-count"></p>
+                <p id="lobby-settings"></p>
                 <ul id="players-list"></ul>
                 <p id="lobby-status">En attente du lancement par le créateur.</p>
 
@@ -72,13 +113,14 @@
             </div>
 
             <div id="round-panel" hidden>
-                <h2>Manche en cours</h2>
+                <h2 id="round-title">Manche en cours</h2>
                 <p id="round-timer" role="timer"></p>
                 <div id="board"></div>
 
                 <div id="results-panel" hidden>
-                    <h2>Classement</h2>
+                    <h2 id="results-title">Classement</h2>
                     <ol id="results-list"></ol>
+                    <p id="next-round" role="timer"></p>
                 </div>
             </div>
 

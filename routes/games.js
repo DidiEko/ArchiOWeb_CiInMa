@@ -141,6 +141,7 @@ router.post('/:id/join', authenticate, async (req, res) => {
             createdBy: game.createdBy,
             players: game.players,
             miniGames: game.miniGames,
+            settings: game.settings,
             status: game.status
         });
     } catch {
