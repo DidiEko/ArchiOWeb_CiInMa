@@ -2,6 +2,7 @@ import { Router } from 'express';
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import Game from '../models/Game.js';
 import authenticate from '../middlewares/authenticate.js';
 
 const router = Router();
@@ -156,5 +157,70 @@ Si les identifiants sont corrects, le serveur délivre un JWT valable une heure,
 
 Un email inconnu et un mauvais mot de passe donnent le même message d’erreur.
  */
+
+// Classement général : GET /users/leaderboard
+// Pour chaque joueur : parties terminées, victoires et total de points.
+// Une victoire revient au joueur qui a le plus de points dans la partie.
+router.get('/leaderboard', authenticate, async (req, res) => {
+  try {
+    const rows = await Game.aggregate([
+      { $match: { status: 'finished' } },
+      { $unwind: '$results' },
+      { $unwind: '$results.scores' },
+      {
+        $group: {
+          _id: { game: '$_id', player: '$results.scores.player' },
+          points: { $sum: '$results.scores.points' }
+        }
+      },
+      {
+        $group: {
+          _id: '$_id.game',
+          scores: { $push: { player: '$_id.player', points: '$points' } },
+          best: { $max: '$points' }
+        }
+      },
+      { $unwind: '$scores' },
+      {
+        $group: {
+          _id: '$scores.player',
+          gamesPlayed: { $sum: 1 },
+          wins: { $sum: { $cond: [{ $eq: ['$scores.points', '$best'] }, 1, 0] } },
+          totalPoints: { $sum: '$scores.points' }
+        }
+      },
+      { $sort: { wins: -1, totalPoints: -1 } },
+      {
+        $lookup: {
+          from: 'users',
+          localField: '_id',
+          foreignField: '_id',
+          as: 'user'
+        }
+      },
+      { $unwind: '$user' },
+      {
+        $project: {
+          _id: 0,
+          playerId: '$_id',
+          username: '$user.username',
+          gamesPlayed: 1,
+          wins: 1,
+          totalPoints: 1
+        }
+      }
+    ]);
+
+    return res.json({
+      items: rows.map((row) => ({ ...row, totalPoints: String(row.totalPoints) }))
+    });
+  } catch (error) {
+    console.error('Erreur de classement :', error.message);
+
+    return res.status(500).json({
+      message: 'Impossible de calculer le classement.'
+    });
+  }
+});
 
 export default router;

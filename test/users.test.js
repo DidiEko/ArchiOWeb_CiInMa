@@ -5,6 +5,7 @@ import argon2 from 'argon2';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import app from '../app.js';
+import Game from '../models/Game.js';
 import User from '../models/User.js';
 import jwt from 'jsonwebtoken';
 
@@ -125,6 +126,69 @@ test('GET /users/me renvoie le profil avec un JWT valide', async () => {
   assert.equal(response.body.id, user.id);
   assert.equal(response.body.username, 'JoueurConnexion');
   assert.equal('passwordHash' in response.body, false);
+});
+
+test('GET /users/leaderboard classe les joueurs selon leurs parties terminées', async () => {
+  const suffix = randomUUID();
+
+  const first = await User.create({
+    username: 'Classement1',
+    email: `classement1-${suffix}@example.com`,
+    passwordHash: 'non-utilise-dans-ce-test'
+  });
+
+  const second = await User.create({
+    username: 'Classement2',
+    email: `classement2-${suffix}@example.com`,
+    passwordHash: 'non-utilise-dans-ce-test'
+  });
+
+  const game = await Game.create({
+    createdBy: first._id,
+    players: [first._id, second._id],
+    status: 'finished',
+    results: [{
+      miniGame: new mongoose.Types.ObjectId(),
+      scores: [
+        { player: first._id, points: 5 },
+        { player: second._id, points: 3 }
+      ]
+    }]
+  });
+
+  try {
+    const token = jwt.sign({}, process.env.JWT_SECRET, {
+      algorithm: 'HS256',
+      subject: first.id,
+      expiresIn: '5m'
+    });
+
+    const { body } = await request(app)
+      .get('/users/leaderboard')
+      .set('Authorization', `Bearer ${token}`)
+      .expect(200);
+
+    const byId = new Map(body.items.map((item) => [item.playerId, item]));
+
+    assert.deepEqual(byId.get(first.id), {
+      playerId: first.id,
+      username: 'Classement1',
+      gamesPlayed: 1,
+      wins: 1,
+      totalPoints: '5'
+    });
+
+    assert.deepEqual(byId.get(second.id), {
+      playerId: second.id,
+      username: 'Classement2',
+      gamesPlayed: 1,
+      wins: 0,
+      totalPoints: '3'
+    });
+  } finally {
+    await Game.deleteOne({ _id: game._id });
+    await User.deleteMany({ _id: { $in: [first._id, second._id] } });
+  }
 });
 
 test('GET /users/me refuse une requête sans JWT', async () => {
