@@ -189,7 +189,8 @@ router.get('/', authenticate, async (req, res) => {
         page = '1',
         limit = '20',
         status,
-        miniGameId
+        miniGameId,
+        participant
     } = req.query;
 
     if (
@@ -227,6 +228,14 @@ router.get('/', authenticate, async (req, res) => {
         }
 
         filter.miniGames = miniGameId;
+    }
+
+    if (participant !== undefined) {
+        if (!mongoose.isObjectIdOrHexString(participant)) {
+            return res.status(400).json({ message: 'Identifiant de participant invalide.' });
+        }
+
+        filter.players = participant;
     }
 
     try {
