@@ -289,6 +289,45 @@ test('GET /games filtre les parties et renvoie la page demandée', async () => {
     assert.equal(body.totalPages, 2);
 });
 
+test('GET /games filtre les parties par participant', async () => {
+    const other = await User.create({
+        username: 'JoueurFiltre',
+        email: `filtre-${randomUUID()}@example.com`,
+        passwordHash: 'non-utilise-dans-ce-test'
+    });
+
+    const mine = await Game.create({
+        createdBy: player._id,
+        players: [player._id],
+        miniGames: [miniGame._id]
+    });
+
+    const theirs = await Game.create({
+        createdBy: other._id,
+        players: [other._id],
+        miniGames: [miniGame._id]
+    });
+
+    const { body } = await request(app)
+        .get('/games')
+        .set('Authorization', `Bearer ${token}`)
+        .query({ participant: player.id })
+        .expect(200);
+
+    const ids = body.items.map((game) => game.id);
+
+    assert.ok(ids.includes(mine.id));
+    assert.ok(!ids.includes(theirs.id));
+    assert.ok(body.items.every((game) => game.players.includes(player.id)));
+});
+
+test('GET /games refuse un identifiant de participant mal formé', async () => {
+    await request(app)
+        .get('/games?participant=abc')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(400);
+});
+
 test('GET /games refuse une page égale à zéro', async () => {
     await request(app)
         .get('/games?page=0')
