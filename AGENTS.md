@@ -1,197 +1,188 @@
-# ArchiOWeb_CiInMa — Guide de reprise du projet
+# Guide de travail — Couleurs
 
-## Par où commencer
+Ce fichier s’adresse aux membres du groupe et aux assistants IA.
 
-Ce fichier s’adresse aux membres du groupe et aux assistants IA qui travaillent dans le dépôt [DidiEko/ArchiOWeb_CiInMa](https://github.com/DidiEko/ArchiOWeb_CiInMa). Placez les trois fichiers Markdown côte à côte à la racine du dépôt. Lisez ensuite [ETAT_DU_PROJET.md](ETAT_DU_PROJET.md) pour connaître l’existant et [A_FAIRE.md](A_FAIRE.md) pour choisir une tâche.
+## Documents de référence
 
-Les consignes officielles du cours font foi pour l’évaluation. Ce guide reprend les attentes identifiées dans la fiche de concept du 28 octobre 2026 et les complète avec l’état du code. Le groupe doit vérifier le barème, les échéances, le format de rendu et le périmètre exact auprès de l’enseignant.
+Lire avant de commencer :
+- README.md : installation et commandes.
+- ETAT_DU_PROJET.md : fonctionnalités réalisées et validations.
+- A_FAIRE.md : vérifications restantes.
+- docs/API.md : contrat REST et Socket.IO.
+- REGLES_CONQUETE.md : règles du jeu.
+- docs/DEPLOIEMENT.md : hébergement.
+- docs/DEMO.md : scénario de démonstration.
 
-## Objectif et vocabulaire
+Les consignes officielles du cours priment pour l’évaluation :
+https://github.com/mediacomem/comem-archioweb#evaluation
 
-Créer un tournoi mobile en temps réel autour des couleurs. Deux à quatre joueurs se retrouvent dans un salon. Le créateur lance la partie. Les mêmes joueurs enchaînent les manches et consultent leur classement. Une **partie** est le tournoi entier. Une **manche** correspond à un mini-jeu joué au sein de cette partie.
+Le code de la branche de travail détermine le comportement actuellement implémenté. Signaler tout écart avec la documentation.
 
-| Mini-jeu | Règle de base | Mesure brute |
-| --- | --- | --- |
-| Conquête de couleurs | Chaque appui peint une zone. Un joueur peut repeindre les zones de ses adversaires. | Surface ou nombre de cellules contrôlées à la fin du chrono. |
-| Réflexes colorés | Parmi plusieurs mots colorés, toucher celui dont le mot correspond à sa couleur d’affichage. | Bonnes réponses et pénalité éventuelle pour les erreurs. |
-| Mémoire des couleurs | Proposition à valider. Reproduire une suite de couleurs de plus en plus longue. | Nombre de séquences réussies. |
+## Périmètre actuel
 
-Le scénario cible comprend trois manches. L’API accepte déjà une à trois manches pour pouvoir développer et tester Conquête de couleurs seule. La fiche de concept propose un classement provisoire entre les manches et un classement final. Le barème commun et les égalités de manche restent à décider. Le mode 2 contre 2 est une extension possible après la version chacun pour soi.
+Le jeu propose Conquête de couleurs pour 2 à 4 joueurs.
 
-## Attentes identifiées
+Une partie comporte de 1 à 5 manches du même mini-jeu :
+- Durée : de 20 à 60 secondes par manche.
+- Plateau : small, medium, large ou dimensions personnalisées.
+- Un appui peint la case et ses quatre voisines orthogonales.
+- Le serveur valide les actions et calcule les scores.
+- Une case possédée à la fin d’une manche vaut un point.
+- Les points sont cumulés sur les manches.
+- Les égalités partagent le même rang.
+- Une pause de 8 secondes sépare les manches.
 
-| Domaine | Attente de travail |
-| --- | --- |
-| API REST | Express et MongoDB avec trois ressources liées. `/users` gère les comptes, `/minigames` le catalogue et `/games` les salons, parties et résultats. Une partie référence ses joueurs et ses mini-jeux. |
-| Comptes et autorisations | Hacher les mots de passe avec Argon2 et authentifier par JWT. L’inscription attribue le rôle `player`. Les écritures sur le catalogue sont réservées aux admins. Le créateur gère le lancement et l’annulation de son salon. Le périmètre de modification du profil et des paramètres du salon doit être confirmé. |
-| CRUD et cohérence | Couvrir les opérations de création, lecture, modification et suppression prévues par le brief. Archiver un mini-jeu retiré du catalogue pour préserver les parties qui le référencent. Valider les entrées, les références, la capacité du salon et les transitions de statut. |
-| Pagination et filtres | Paginer la liste des parties. Les filtres par statut et par mini-jeu existent. La fiche de concept prévoit aussi un filtre par participant. |
-| Classements | Calculer le classement d’une partie à partir des manches. Préparer un classement général des joueurs à partir des parties terminées avec une agrégation MongoDB. |
-| Développement mobile et temps réel | Synchroniser le salon, le démarrage, les actions, la fin de manche et les classements. Le serveur valide les actions et calcule les scores du jeu. |
-| Tests | Couvrir les opérations REST en succès et en erreur, avec des données indépendantes et reproductibles. La fiche de concept reprend un objectif de couverture d’au moins 75 %. Confirmer la métrique et le périmètre exacts dans le brief officiel. |
-| Documentation et déploiement | Documenter l’installation, les variables, les routes, les corps et réponses, les droits et les codes HTTP. Code sur GitHub, déploiement API sur Render prévu par la fiche de concept. Gérer les secrets via les variables d’environnement. |
+Les autres mini-jeux envisagés initialement ne font pas partie du périmètre actuel.
 
-## Préparer son poste
+Les résultats sont persistés dans MongoDB. Les grilles et timers sont conservés en mémoire et ne reprennent pas automatiquement après un redémarrage.
 
-Prévoir Git, l’accès au dépôt GitHub avec droit de pousser une branche, Node.js 24 et npm 11 comme versions de référence, ainsi qu’un serveur MongoDB local. MongoDB Community 8.0 a été utilisé côté Mac. La commande de démarrage et les dépendances sont définies dans `package.json`.
+## Installation locale
+
+Versions de référence : Node.js 24 et npm 11.
+MongoDB doit fonctionner sur 127.0.0.1:27017.
 
 ```bash
 git clone https://github.com/DidiEko/ArchiOWeb_CiInMa.git
 cd ArchiOWeb_CiInMa
 npm ci
+cp .env.example .env
 ```
 
-Si MongoDB Community 8.0 est déjà installé via Homebrew sur Mac, démarrez-le avec `brew services start mongodb-community@8.0`. Sur les autres installations, démarrez le service MongoDB selon la méthode utilisée sur votre poste. Les tests se connectent à `127.0.0.1:27017`.
+Ne pas remplacer un .env existant sans en vérifier le contenu.
 
-Créez un fichier local `.env` à la racine, ou complétez celui qui existe. Remplacez la valeur de `JWT_SECRET` par un secret local. Pour en générer un, utilisez `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+Configurer dans .env :
+- DATABASE_URL : base de développement locale.
+- JWT_SECRET : secret local aléatoire.
+- PORT : 3000.
 
-```dotenv
-DATABASE_URL=mongodb://127.0.0.1:27017/archioweb_ciinma
-JWT_SECRET=remplacer_par_un_secret_local
-PORT=3000
-```
+Exemple d’URL locale :
+mongodb://127.0.0.1:27017/archioweb_ciinma
 
-La base de développement ci-dessus est un exemple. Les tests se connectent directement à `archioweb_ciinma_test` et utilisent leur propre clé JWT. Gardez `.env`, identifiants, jetons et mots de passe hors des commits, captures, issues et PR.
+Génération d’un secret :
 
 ```bash
-npm start
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
-Dans un deuxième terminal, vérifiez le démarrage, le catalogue et la suite de tests.
-
-```bash
-curl -i http://localhost:3000/
-curl -i http://localhost:3000/minigames
-npm test
-node --test --experimental-test-coverage
-```
-
-Une liste `[]` est normale sur une base neuve. Pour jouer manuellement, créez au moins un mini-jeu dans votre base de développement via un compte admin local ou un seed de développement. La procédure de seed partageable figure dans les actions restantes. Pour tester une route protégée, inscrivez un compte local avec `POST /users`, connectez-vous via `POST /users/login` et envoyez le jeton de réponse dans l’en-tête `Authorization: Bearer <token>`.
-
-## Travailler en groupe avec GitHub
-
-### 1. Attribuer une tâche et créer une branche
-
-Créez ou prenez une issue. Indiquez le résultat attendu, les fichiers ou routes concernés, les critères de validation et les dépendances à une autre PR. Mettez-vous d’accord avant de modifier le même fichier sensible, par exemple `routes/games.js` ou `models/Game.js`.
-
-Chaque tâche démarre depuis `main` à jour. Vérifiez d’abord `git status -sb`. Si votre branche courante contient des changements en cours, identifiez-les et enregistrez-les avant de changer de branche.
-
-```bash
-git switch main
-git pull --ff-only
-git switch -c feature/lobby-realtime
-```
-
-Exemples de noms de branches `feature/...`, `fix/...`, `test/...` et `docs/...`. Si une tâche dépend d’une PR en attente, convenez en groupe de l’ordre de fusion et indiquez la dépendance dans la PR. Les branches de travail passent par une PR avant d’arriver dans `main`.
-
-### 2. Faire un commit dès qu’une étape fonctionne
-
-À chaque étape qui fonctionne, lancez les tests et relisez le diff. Ajoutez les fichiers concernés explicitement et faites un commit avant d’attaquer l’étape suivante.
-
-```bash
-npm test
-git status -sb
-git diff
-git add chemin/du/fichier.js chemin/du/test.js
-git diff --cached
-git commit -m "Sync lobby players when someone joins"
-git push -u origin feature/lobby-realtime
-```
-
-Remplacez les chemins par les fichiers réellement modifiés. Après le premier push de la branche, `git push` suffit. Regroupez dans un même commit le code, ses tests et la documentation directement liée. Les messages de commit existants sont en anglais et décrivent l’action.
-
-### 3. Ouvrir, relire et fusionner une PR
-
-Sur GitHub, ouvrez une PR de votre branche vers `main`. Incluez le lien vers l’issue, le comportement ajouté, les commandes ou scénarios de test, les éventuels changements de contrat REST ou temps réel et les dépendances. Si la PR est en cours, utilisez le statut brouillon.
-
-Faites relire la PR par un membre du groupe. Vérifiez les tests et les conflits avant la fusion. Si `main` a avancé, suivez la méthode convenue par le groupe pour synchroniser votre branche, puis relancez les tests. Après la fusion, mettez votre `main` local à jour avec `git switch main` puis `git pull --ff-only`. Fermez l’issue et mettez à jour les fichiers de suivi si le changement modifie l’état du projet.
-
-## Consignes pour l’IA et les personnes qui reprennent une tâche
-
-1. Lis les trois Markdown, vérifie la branche et inspecte `package.json`, les routes, les modèles et les tests concernés. Utilise le code de la branche de travail comme référence pour le comportement réel.
-2. Choisis une seule tâche identifiée. Réutilise les modèles et middlewares existants, garde les modifications liées à la tâche et préserve les contrats actuels sauf changement convenu avec le groupe.
-3. Si une règle de jeu ou une consigne scolaire est marquée à confirmer, présente-la comme une décision à prendre. Rends explicite toute hypothèse nécessaire pour avancer.
-4. Teste via les points d’entrée normaux. Donne les résultats réellement obtenus, les vérifications manuelles restantes et les fichiers modifiés.
-5. À la fin d’une étape qui passe, propose la commande de commit avec les chemins concernés, ou exécute-la si la tâche te demande de le faire. Fais passer les changements par la branche et la PR du groupe.
-
-Exemple de demande à l’IA
-
-> Lis AGENTS.md, ETAT_DU_PROJET.md et A_FAIRE.md. Vérifie ma branche. Aide-moi à réaliser la tâche P1.1. Réutilise les routes existantes, ajoute le test lié à cette étape et donne-moi les commandes pour vérifier et committer le changement.
-
-## Sources du projet
-
-- Dépôt GitHub et code de la branche `main`, état détaillé dans [ETAT_DU_PROJET.md](ETAT_DU_PROJET.md).
-- `Projet_jeu_couleurs.pdf`, fiche de concept du 28 octobre 2026. Elle synthétise des consignes d’évaluation et des pistes du groupe.
-- `Projet app mobile – fiche de synthèse.pdf`, fiche initiale du 7 octobre 2026. Elle indique que le principe de peinture multijoueur a été validé. La conception a ensuite évolué vers un catalogue de mini-jeux et un tournoi.
-
-## Données de développement et comptes de test
-
-Cette procédure prépare une base de développement locale pour jouer une partie à deux. Démarrez MongoDB et vérifiez que `.env` existe, en partant de `.env.example` si besoin.
-
-### 1. Créer le catalogue de départ
+Préparer le catalogue et démarrer :
 
 ```bash
 npm run seed
+npm start
 ```
 
-Le script crée le mini-jeu Conquête de couleurs s’il est absent. Il peut être relancé sans risque, un mini-jeu déjà présent n’est pas modifié. Démarrez ensuite l’API avec `npm start`.
+Ouvrir http://localhost:3000/play/
 
-### 2. Créer deux comptes
+Créer deux comptes distincts dans une fenêtre normale et une fenêtre privée pour tester à deux joueurs.
 
-Créez deux comptes avec `POST /users`. Le mot de passe doit contenir au moins 12 caractères. Les valeurs ci-dessous sont des exemples locaux, choisissez vos propres mots de passe et ne les commitez pas.
+Le seed ajoute Conquête de couleurs s’il manque. Il ne modifie pas les mini-jeux déjà présents.
+
+## Tests
+
+Avec MongoDB local démarré :
 
 ```bash
-curl -i -X POST http://localhost:3000/users \
-  -H "Content-Type: application/json" \
-  -d '{"username":"joueur1","email":"joueur1@example.com","password":"motdepasse-joueur1"}'
-
-curl -i -X POST http://localhost:3000/users \
-  -H "Content-Type: application/json" \
-  -d '{"username":"joueur2","email":"joueur2@example.com","password":"motdepasse-joueur2"}'
+npm test
+npm run test:coverage
+npm audit
 ```
 
-La réponse `201` contient l’identifiant et le rôle `player` du compte.
+Les tests utilisent archioweb_ciinma_test. Cette base est réservée aux tests et ses données peuvent être supprimées.
 
-### 3. Se connecter et obtenir un jeton
+Le cours exige au moins 75 % de couverture, avec des tests de qualité couvrant succès et erreurs.
 
-Connectez chaque compte avec `POST /users/login`. La réponse contient un champ `token`.
+Dernière mesure consignée :
+- 87 tests réussis.
+- 82,45 % des lignes couvertes dans les fichiers mesurés.
+- server.js absent du rapport actuel.
+
+Ne pas présenter ce pourcentage comme une mesure de tous les fichiers serveur. La validation manuelle du temps réel complète les tests automatisés, sans les remplacer.
+
+Pour une modification documentaire uniquement, vérifier les commandes, les liens et leur cohérence avec le code.
+
+## Travail en relais
+
+Le groupe travaille à la suite, sans développement parallèle.
+
+Avant de commencer :
+1. Confirmer qui possède la tâche en cours.
+2. Attendre la transmission des changements nécessaires.
+3. Vérifier la branche et les modifications locales.
+4. Partir de main à jour pour une nouvelle tâche.
 
 ```bash
-curl -i -X POST http://localhost:3000/users/login \
-  -H "Content-Type: application/json" \
-  -d '{"email":"joueur1@example.com","password":"motdepasse-joueur1"}'
+git status -sb
+git switch main
+git pull --ff-only
+git switch -c feature/nom-de-la-tache
 ```
 
-Refaites la même requête pour `joueur2`. Pour simplifier les commandes suivantes, placez les jetons dans des variables de votre terminal, par exemple `TOKEN1=...` et `TOKEN2=...`. Envoyez-les ensuite dans l’en-tête `Authorization: Bearer <token>`.
+Ces commandes supposent que les changements précédents ont été enregistrés. Ne jamais effacer les modifications d’une autre personne.
 
-### 4. Récupérer l’identifiant de Conquête de couleurs
+Préfixes de branches :
+- feature/ : fonctionnalité.
+- fix/ : correction.
+- test/ : tests.
+- docs/ : documentation.
+
+## Commits et pull requests
+
+Faire un commit après chaque étape fonctionnelle vérifiée.
 
 ```bash
-curl -i http://localhost:3000/minigames
+git status -sb
+git diff
+git add chemin/du/fichier
+git diff --cached
+git commit -m "Describe the completed change"
+git push -u origin nom-de-la-branche
 ```
 
-Repérez dans la liste l’entrée dont le `slug` vaut `conquete-de-couleurs` et copiez son `id`, par exemple dans `MINIGAME_ID=...`.
+Ajouter explicitement les fichiers concernés. Les messages de commit sont en anglais.
 
-### 5. Créer un salon
+Ouvrir une PR vers main avec :
+- Le problème ou la fonctionnalité.
+- Le comportement obtenu.
+- Les vérifications réellement réalisées.
+- Les éventuelles limites.
 
-Le premier joueur crée le salon avec `POST /games`. Le corps contient `miniGameIds`, une liste d’une à trois références de mini-jeux.
+Vérifier le diff et les conflits avant de fusionner. Une relecture par un collègue est utile ; la personne responsable peut procéder elle-même à la vérification et à la fusion selon l’organisation convenue.
 
-```bash
-curl -i -X POST http://localhost:3000/games \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $TOKEN1" \
-  -d "{\"miniGameIds\":[\"$MINIGAME_ID\"]}"
-```
+Après fusion :
+- Mettre main à jour.
+- Mettre à jour les documents concernés.
+- Prévenir la personne suivante qu’elle peut reprendre.
 
-La réponse `201` contient l’`id` du salon. Copiez-le, par exemple dans `GAME_ID=...`.
+Ne pas déclarer une PR fusionnée sans confirmation.
 
-### 6. Faire rejoindre le second joueur
+## Règles techniques
 
-Le second joueur rejoint le salon avec `POST /games/:id/join`.
+- Réutiliser les modèles et middlewares existants.
+- Protéger les écritures sensibles avec authentification et autorisation.
+- Vérifier les entrées, les ressources référencées et les transitions d’état.
+- Garder le serveur comme autorité pour les appuis, le chrono et les scores.
+- Préserver les contrats REST et Socket.IO, sauf modification explicitement prévue.
+- Documenter les changements de paramètres, réponses, erreurs et événements.
+- Ne pas ajouter de fonctionnalité hors périmètre sans décision du groupe.
 
-```bash
-curl -i -X POST http://localhost:3000/games/$GAME_ID/join \
-  -H "Authorization: Bearer $TOKEN2"
-```
+## Secrets et bases de données
 
-Le salon compte alors deux joueurs. Le créateur peut le lancer avec `POST /games/:id/start`.
+- Ne jamais committer .env, .env.render, mots de passe ou jetons.
+- Vérifier que les fichiers contenant des secrets sont ignorés par Git.
+- Ne pas afficher les secrets dans les captures, issues ou PR.
+- Garder les bases de développement, de test et Atlas distinctes.
+- Ne pas lancer les tests contre la base Atlas.
+- Ne pas remplacer la configuration locale pour initialiser la production.
+- Suivre docs/DEPLOIEMENT.md pour les opérations sur Atlas.
+
+## Consignes pour les assistants IA
+
+1. Vérifier la branche, le statut Git et les fichiers concernés.
+2. Travailler sur une tâche précise et respecter le relais du groupe.
+3. Inspecter le code avant de proposer une modification.
+4. Expliquer clairement où coller le code et quelles commandes lancer.
+5. Distinguer terminal, console du navigateur et configuration d’hébergement.
+6. Ne pas inventer de résultat de test ou de validation.
+7. Proposer un commit après une étape vérifiée.
+8. Signaler les limites connues et mettre la documentation à jour.
+9. Ne pas imposer une nouvelle relecture obligatoire si le groupe a convenu d’une autre organisation.
