@@ -1,58 +1,61 @@
-# ArchiOWeb_CiInMa — État du projet
+# État du projet
 
-Vérification du dépôt le 11 novembre 2026. La branche distante [`main`](https://github.com/DidiEko/ArchiOWeb_CiInMa/tree/main) pointe sur `b91c325`. Les éléments ci-dessous correspondent au code présent sur ce commit.
+Dernière mise à jour : 16 décembre 2026.
 
-| Intégration | État |
+## Fonctionnalités réalisées
+
+| Domaine | Éléments présents |
 | --- | --- |
-| [PR #1 — Mini-jeux](https://github.com/DidiEko/ArchiOWeb_CiInMa/pull/1) | Fusionnée dans `main`, commit de fusion `d214a63`. |
-| [PR #2 — Parties](https://github.com/DidiEko/ArchiOWeb_CiInMa/pull/2) | Fusionnée dans `main`, commit de fusion `b91c325`. Le commit `686b6be` comprend les parties, les résultats, le classement final et l’archivage. |
+| Comptes | Inscription, connexion, mots de passe hachés avec Argon2, JWT et profil connecté. |
+| Catalogue | Consultation, création et modification administrateur, archivage et seed relançable. |
+| Salons | Création, liste paginée, filtres par statut, mini-jeu et participant, participation jusqu’à 4 joueurs. |
+| Permissions | Administration du catalogue et lancement/annulation réservés au créateur. |
+| Temps réel | Connexions authentifiées, abonnement limité aux participants, synchronisation du salon et des appuis. |
+| Conquête de couleurs | Grille serveur, peinture en croix, contrôle des coordonnées et du chrono, couleurs par joueur. |
+| Réglages | De 1 à 5 manches, durée de 20 à 60 secondes, tailles prédéfinies ou personnalisées. |
+| Enchaînement | Résultats provisoires puis prochaine manche après une pause de 8 secondes. |
+| Scores | Calcul côté serveur, enregistrement unique et classement cumulé avec égalités. |
+| Historique | Consultation des parties terminées et récupération du classement d’une partie par REST. |
+| Classement général | Pipeline MongoDB calculant les parties jouées, victoires et points. |
+| Interface | Inscription, connexion, liste des salons, création, participation, attente, lancement, grille et résultats. |
+| Hébergement | Serveur Render et base MongoDB Atlas, catalogue initialisé en ligne. |
 
-## Structure du dépôt
+Les scores manuels de Conquête sont refusés. La route historique de soumission de résultats ne sert pas au parcours normal du jeu.
 
-| Fichier ou dossier | Rôle |
-| --- | --- |
-| `server.js` | Connecte MongoDB avec `DATABASE_URL` et démarre le serveur sur `PORT` ou 3000. |
-| `app.js` | Crée et exporte l’application Express, active JSON et monte les trois routeurs. |
-| `models/` | Schémas Mongoose `User`, `MiniGame` et `Game`. Les scores sont enregistrés dans `Game.results`. |
-| `routes/` | Routes REST pour les comptes, le catalogue et les parties. |
-| `middlewares/` | `authenticate.js` vérifie le JWT et charge le compte. `requireAdmin.js` contrôle le rôle. |
-| `test/` | Tests d’intégration HTTP avec `node:test`, Supertest et MongoDB local. |
+## Validations réalisées
 
-## Routes présentes
+- 87 tests automatisés réussis sur le poste local de Cindy.
+- Couverture mesurée : lignes 82,45 %, branches 75,94 %, fonctions 92,73 %.
+- Commande `npm run test:coverage` disponible avec un seuil de 75 % des lignes.
+- `server.js` absent du rapport actuel : le pourcentage ne couvre pas ses handlers Socket.IO.
+- `npm audit` ne signalait aucune vulnérabilité après mise à jour des dépendances.
+- Une partie complète de deux manches a été vérifiée avec deux comptes en local.
+- Une partie complète de deux manches a été vérifiée avec deux comptes sur Render.
+- Synchronisation des cases, enchaînement et classement final identique vérifiés.
+- Historique, classement général et classement enregistré d’une partie consultés par REST.
 
-| Route | Accès | Comportement |
-| --- | --- | --- |
-| `GET /` | Public | Réponse de bienvenue JSON. |
-| `POST /users` | Public | Crée un compte `player` avec `username`, `email` et `password`. Mot de passe de 12 à 128 caractères, haché avec Argon2. Email unique. |
-| `POST /users/login` | Public | Vérifie email et mot de passe. Renvoie un JWT valable une heure et un résumé du compte. |
-| `GET /users/me` | Connecté | Renvoie le profil du compte authentifié. |
-| `GET /minigames` | Public | Liste les mini-jeux actifs. |
-| `GET /minigames/:id` | Public | Consulte un mini-jeu par ID, y compris s’il est archivé. |
-| `POST /minigames` | Admin | Crée un mini-jeu avec `name`, `slug` unique et `description`. |
-| `PATCH /minigames/:id` | Admin | Modifie les champs fournis parmi `name`, `slug` et `description`. |
-| `DELETE /minigames/:id` | Admin | Renseigne `archivedAt` et renvoie `204`. Le document reste disponible par ID pour l’historique. |
-| `POST /games` | Connecté | Crée un salon `waiting`. Reçoit `miniGameIds`, de un à trois IDs actifs et distincts, et ajoute le créateur comme premier joueur. |
-| `GET /games` | Connecté | Liste paginée du plus récent au plus ancien. `page` vaut 1 et `limit` vaut 20 par défaut, avec un maximum de 50. Filtres `status` et `miniGameId`. |
-| `GET /games/:id` | Connecté | Renvoie le créateur, les participants, les mini-jeux sélectionnés et le statut. |
-| `POST /games/:id/join` | Connecté | Ajoute un joueur si le salon attend, qu’une place est libre et que le joueur n’y figure pas déjà. Maximum de quatre joueurs. |
-| `POST /games/:id/start` | Créateur | Passe le salon de `waiting` à `in_progress` dès deux joueurs. |
-| `DELETE /games/:id` | Créateur | Annule un salon `waiting` et renvoie `204`. |
-| `POST /games/:id/results` | Créateur | Enregistre une fois le résultat de la prochaine manche, avec un score entier positif ou nul par joueur. Passe à `finished` à la dernière manche. |
-| `GET /games/:id/leaderboard` | Connecté | Renvoie le classement final de cette partie, avec `rank`, `playerId` et `totalPoints` sous forme de chaîne. Les totaux identiques partagent le même rang. |
+## Accès en ligne
 
-Le corps de la route de résultats suit la forme `{ miniGameId, scores: [{ playerId, points }] }`. Aujourd’hui, les points sont soumis par le créateur. Le classement final additionne les points enregistrés. Les règles de calcul côté serveur à partir du jeu sont dans [A_FAIRE.md](A_FAIRE.md).
+https://archioweb-ciinma.onrender.com/play/
 
-Codes courants du contrat REST. `400` pour une entrée invalide, `401` si l’authentification manque ou échoue, `403` si le compte authentifié n’a pas le droit, `404` pour une ressource introuvable ou indisponible et `409` en cas de conflit d’état ou de doublon, selon la route.
+La version en ligne utilise une base distincte du développement local.
 
-## Tests et données locales
+## Documentation
 
-| Suite | Tests déclarés | Cas couverts |
-| --- | ---: | --- |
-| `test/users.test.js` | 8 | Inscription, hash, validations, doublon, connexion et accès au profil. |
-| `test/minigames.test.js` | 8 | Lecture, ID invalide ou absent, création admin, refus pour un joueur, modification et archivage. |
-| `test/games.test.js` | 14 | Création, sélection de mini-jeux, arrivée dans un salon, consultation, filtres et pagination, lancement, annulation, résultat final et classement. |
-| **Total** | **30** | Déclarations relevées dans le code. |
+- `README.md` : présentation, installation et commandes.
+- `docs/API.md` : contrat REST et Socket.IO.
+- `docs/DEMO.md` : scénario de démonstration.
+- `docs/DEPLOIEMENT.md` : configuration de l’hébergement.
+- `REGLES_CONQUETE.md` : règles du jeu.
+- `A_FAIRE.md` : dernières vérifications et préparation du rendu.
+- `AGENTS.md` : consignes de collaboration.
 
-La suite utilise une instance MongoDB locale sur `127.0.0.1:27017`, dans `archioweb_ciinma_test`. Le dépôt ne fournit pas encore de seed versionné. Conquête de couleurs a été ajoutée manuellement sur le poste de Cindy. Une base de développement neuve peut donc afficher un catalogue vide.
+Les modifications documentaires doivent être poussées et fusionnées avant le rendu.
 
-Le dépôt a été inspecté pour cette passation. Le résultat complet de `npm test` et la couverture actuelle sont à relever sur un poste avec MongoDB. Voir [AGENTS.md](AGENTS.md) pour les commandes.
+## Limites connues
+
+- Les manches en mémoire ne reprennent pas après un redémarrage du serveur.
+- Une déconnexion ne retire pas le joueur et ne suspend pas la manche.
+- Le service gratuit Render peut nécessiter un délai de réveil.
+- Un seul mini-jeu est jouable.
+- La validation sur les appareils mobiles prévus pour la démonstration reste à consigner.
